@@ -72,9 +72,10 @@ function requestedStoryboardVideo(n) {
 async function cancelOutdatedFrame(n) {
   const job=n.job;
   if (!job || frameFollowCancels.has(job) || job.follow_cancel_sent) return;
+  const follow=n.frame_follow;
+  if (job.agent_call && !follow?.wait_for_save) return;
   job.follow_discard=true;
   if (job.agent_call) return;
-  const follow=n.frame_follow;
   if (follow?.wait_for_save && !AC.base.get(boardId)?.nodes?.some(
     stored=>stored.id===n.id && stored.frame_follow?.key===follow.key)) return;
   frameFollowCancels.add(job);

@@ -143,6 +143,9 @@ module.exports = async function storyboardFrameFollow({assert,equal,evaluate,job
     assert.ok(!cancelled.includes("follow-agent-edit"),"a canvas follower does not cancel an assistant-owned job");
     assert.ok(!evaluate("freshTail.job.follow_discard"),"the assistant still owns the result");
     assert.equal(evaluate("frameFollowStatus(freshTail)"),"running","the live assistant job takes precedence over the waiting marker");
+    await evaluate("freshTail.frame_follow.wait_for_save=true;cancelOutdatedFrame(freshTail)");
+    assert.ok(evaluate("freshTail.job.follow_discard"),"a blockout replacement marks the assistant's stale result for discard");
+    assert.ok(!cancelled.includes("follow-agent-edit"),"discarding a stale result leaves assistant job ownership intact");
     console.log("Storyboard following passed: ordered frame and video queues, stale result discard and pinned inputs.");
   } finally {
     w.fetch=fetch;
