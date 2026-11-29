@@ -365,19 +365,48 @@ async def render_previs(req):
     node = next((n for n in board.get("nodes", []) if n.get("id") == nid and n.get("type") == "video"), None)
     if not node or not isinstance(node.get("data", {}).get("previs"), dict):
         return auth.err(404, "白模节点已不存在")
+    wizard_script, output_ticks = payload.get("wizard_script"), None
+    source = node["data"]["previs"]
+    if wizard_script is not None:
+        script = next((item for item in board.get("nodes", [])
+                       if item.get("id") == wizard_script and item.get("type") == "script"), None)
+        data = (script or {}).get("data") or {}
+        media = data.get("wizard_media") or {}
+        snapshot = media.get("previs") if isinstance(media, dict) else None
+        if (not isinstance(snapshot, dict) or snapshot.get("node") != nid or
+                not isinstance(snapshot.get("scene"), dict) or not isinstance(payload.get("span"), list)):
+            raise http_errors.bad("分镜的白模快照已变更，请重新选用白模")
+        source = snapshot["scene"]
+        if isinstance(data.get("aspect"), str) and data["aspect"] in previs.ASPECTS:
+            source = {**source, "aspect": data["aspect"]}
+        output_ticks = payload.get("output_ticks")
+        if type(output_ticks) is not int or not 2 * film.FPS <= output_ticks <= previs.MAX_SECONDS * film.FPS:
+            raise http_errors.bad("白模动作参考需为 2 到 14 秒")
     try:
-        scene = previs.validate(node["data"]["previs"])
+        scene = previs.validate(source)
         span = payload.get("span")
         start, end = previs.render_span(scene,span)
     except ValueError as exc:
         raise http_errors.bad(str(exc))
     render_input = scene if span is None else {"scene":scene,"span":[start,end]}
+    if output_ticks is not None:
+        render_input.update(output_ticks=output_ticks, wizard_script=wizard_script)
     fingerprint = hashlib.sha256(json.dumps(render_input, sort_keys=True).encode()).hexdigest()
-    jid = "r" + hashlib.sha256(f"previs:{user['id']}:{bid}:{nid}:{attempt}".encode()).hexdigest()[:12]
-    if prior := db.one("SELECT request FROM tasks WHERE id=? AND user_id=?", jid, user["id"]):
+    identity = f"previs:{user['id']}:{bid}:{nid}:{attempt}"
+    if output_ticks is not None:
+        identity += f":{fingerprint}:0"
+    retry = 0
+    while True:
+        jid = "r" + hashlib.sha256(identity.encode()).hexdigest()[:12]
+        prior = db.one("SELECT request,state FROM tasks WHERE id=? AND user_id=?", jid, user["id"])
+        if not prior:
+            break
         if json.loads(prior["request"] or "{}").get("fingerprint") != fingerprint:
             return auth.err(409, "白模已变更，请重新提交")
-        return web.json_response({"ids":[jid]})
+        if output_ticks is None or prior["state"] != "error":
+            return web.json_response({"ids":[jid]})
+        retry += 1
+        identity = f"previs:{user['id']}:{bid}:{nid}:{attempt}:{fingerprint}:{retry}"
     if payload.get("revision") != board.get("rev"):
         return auth.err(409, "画布已变更，请保存后重试")
     if any(j["state"] in ("queued","running") and (m := j.get("meta", {})).get("board") == bid and
@@ -385,10 +414,11 @@ async def render_previs(req):
         return auth.err(409, "这个白模正在渲染")
 
     def encode(progress, cancelled):
-        return previs.export(config.COMFY_DIR, scene, progress, cancelled, span=(start,end))
+        options = {"output_ticks": output_ticks} if output_ticks is not None else {}
+        return previs.export(config.COMFY_DIR, scene, progress, cancelled, span=(start,end), **options)
 
     label = "白模预演" if span is None else "白模分镜"
-    response = enqueue_render(req, encode, seconds=(end-start)/film.FPS, label=label+" · "+http_errors.clean(node.get("name")),
+    response = enqueue_render(req, encode, seconds=(output_ticks or end-start)/film.FPS, label=label+" · "+http_errors.clean(node.get("name")),
                               board=bid, jid=jid, request_data={"fingerprint":fingerprint}, mode=label+"渲染")
     generation_jobs.JOBS[jid]["meta"]["previs_node"] = nid
     return response

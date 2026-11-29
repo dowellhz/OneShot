@@ -18,6 +18,43 @@ from previs_fixture import motion_scene
 
 
 class PrevisIntegration(ChatFixture):
+    async def test_wizard_motion_renders_frozen_scene_and_retimes_to_the_shot(self):
+        frozen = motion_scene()
+        source = {**frozen, "camera": [{**frozen["camera"][0], "x": -15}]}
+        self.board["nodes"].extend([
+            {"id": "n3", "type": "video", "name": "白模", "data": {"previs": source}, "versions": [], "cur": -1},
+            {"id": "n4", "type": "script", "data": {"aspect": "1:1", "wizard_media": {"previs": {"node": "n3", "scene": frozen}}}},
+        ])
+        server.write_board(server.board_path("test"), self.board)
+        route = "/api/previs/render"
+        payload = {"board": "test", "node": "n3", "revision": 1, "request_key": "wizard-previs-guide-v1",
+                   "wizard_script": "n4", "span": [0, 24], "output_ticks": 48}
+        missing = await self.client.post(route, json={**payload, "wizard_script": "n2"})
+        self.assertEqual(missing.status, 400)
+        invalid = await self.client.post(route, json={**payload, "output_ticks": 47})
+        self.assertEqual(invalid.status, 400)
+        response = await self.client.post(route, json=payload)
+        self.assertEqual(response.status, 200, await response.text())
+        jid, = (await response.json())["ids"]
+        repeat = await self.client.post(route, json=payload)
+        self.assertEqual((await repeat.json())["ids"], [jid])
+        async with asyncio.timeout(10):
+            while server.JOBS[jid]["state"] not in ("done", "error"):
+                await asyncio.sleep(.03)
+        job = server.JOBS[jid]
+        self.assertEqual(job["state"], "done", job.get("error"))
+        output, = job["outputs"]
+        self.assertEqual(output["meta"]["duration"], 2)
+        path = server.tools.ref_path(server.COMFY_DIR, output["ref"])
+        with av.open(str(path)) as video:
+            frames = [frame.to_ndarray(format="rgb24").astype(np.int16) for frame in video.decode(video=0)]
+        self.assertEqual(len(frames), 48)
+        frozen = previs.validate({**frozen, "aspect": "1:1"})
+        for output_index, tick in ((0, 0), (47, 23)):
+            expected = np.asarray(previs.paint(frozen, tick, 720, 720), dtype=np.int16)
+            self.assertLess(np.abs(frames[output_index] - expected).mean(), 4)
+        self.assertEqual(self.load()["nodes"][-2]["data"]["previs"]["camera"][0]["x"], -15)
+
     async def test_render_shot_span_is_frame_exact_idempotent_and_retained(self):
         scene = motion_scene()
         scene["aspect"] = "1:1"

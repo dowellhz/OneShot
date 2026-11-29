@@ -113,7 +113,7 @@ function renderWizardProduction(body) {
       <footer>
         <p class="est">${esc(t(recovery))}</p>
         <div class="row">
-          ${!running && script?.data.shots?.length ? OneShotI18n.html`<button class="ghost" type="button" data-production-review>${t(run.stage === 2 ? "查看制作素材" : run.frameReview ? "查看关键帧" : "查看和编辑分镜")}</button>` : ""}
+          ${!running && script?.data.shots?.length ? OneShotI18n.html`<button class="ghost" type="button" data-production-review>${t(run.stage === 4 ? "查看视频镜头" : run.stage === 2 ? "查看制作素材" : run.frameReview ? "查看关键帧" : "查看和编辑分镜")}</button>` : ""}
           ${running ? OneShotI18n.html`<button class="ghost" type="button" data-production-pause>暂停提交后续任务</button>` :
             OneShotI18n.html`<button class="go" type="button" data-production-resume ${activeWizardProductions.has(run) ? "disabled" : ""}>${t(run.status === "uncertain" ? "确认后重试该步骤" : "继续制作")}</button>`}
         </div>
@@ -132,7 +132,7 @@ function renderWizardProduction(body) {
   if (focused) $(`[${focused}]`,body)?.focus({preventScroll:true});
   $("[data-production-pause]",body)?.addEventListener("click", () => void pauseWizardProduction(run));
   $("[data-production-resume]",body)?.addEventListener("click", () => void continueWizardProduction());
-  $("[data-production-review]",body)?.addEventListener("click", () => {run.showEditor = true; goStep(run.stage === 2 ? 2 : run.frameReview ? 3 : 1);});
+  $("[data-production-review]",body)?.addEventListener("click", () => {run.showEditor = true; goStep(run.stage === 4 ? 4 : run.stage === 2 ? 2 : run.frameReview ? 3 : 1);});
   return true;
 }
 

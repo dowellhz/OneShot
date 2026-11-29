@@ -166,6 +166,7 @@ function stepVideos() {
       OneShotI18n.t("可以关掉网页，回来接着看。") : missing.length ?
       OneShotI18n.t("镜头 {numbers} 还缺少视频。",{numbers:wizardShotNumbers(missing)}) :
       OneShotI18n.t("全部生成好了。有多个版本的镜头，用 ‹ › 挑出最好的一版。")}</p>
+    ${wizardMotionControls(wizScript())}
     <div class="grid ${d.aspect === "9:16" ? "tall" : ""}">${pairs.map(p => {
       const i=p.index;
       const v = curV(p.vid), s = d.shots[i] || {}, error=canvasGenerationError(p.vid), follow=frameFollowStatus(p.vid);
@@ -176,6 +177,7 @@ function stepVideos() {
           ${p.record.shared_first&&curV(node(scriptShotLinks(wizScript())[i-1]?.vid))?OneShotI18n.html`<button class="ghost sm" data-motion-tail="${i}" ${p.vid.job||scriptContinuityPending.has(p.vid)?"disabled":""}>接上一镜成片尾帧</button>`:""}
           <button class="ghost sm" data-vredo="${p.vid.id}" ${p.vid.job ? "disabled" : ""}>${OneShotI18n.t(v ? storyboardVersionReady(p.vid)?"再抽一个":"按新剧本生成" : "生成")}</button></div>
         <div class="txt">${esc((s.dialogue || []).join(" ") || (s.action || []).join("，"))}</div>
+        ${previsInput(p.vid) ? OneShotI18n.html`<small class="est">已绑定白模运镜</small>` : ""}
         ${wizardActionReview(p.vid,s.action_check)}
         ${wizardShotReviewCard(p)}
         ${error?`<p class="wz-shot-error" role="status">${esc(error)}</p>`:""}</div>`;

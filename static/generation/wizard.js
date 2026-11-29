@@ -136,7 +136,7 @@ function wizardFilm(script) {
 }
 // ---- actions
 function wireStep(body) {
-  wireWizardMedia(body); wireWizardScreenplay(body); wireWizardPrevis(body); wireWizardVideoPlayer(body);
+  wireWizardMedia(body); wireWizardScreenplay(body); wireWizardPrevis(body); wireWizardVideoPlayer(body); wireWizardMotionControls(body,W.step===4?wizScript():null);
   $$("[data-goto]", body).forEach(b => b.onclick = () => goStep(+b.dataset.goto));
   $$("[data-go]", body).forEach(b => b.onclick = () => wizGo(b.dataset.go, b));
   $$("[data-set]", body).forEach(b => b.onclick = () => { const k = b.dataset.set; W[k] = ["quality_precheck","shot_review"].includes(k) ? b.dataset.val==="true" : ["dur", "takes"].includes(k) ? +b.dataset.val : b.dataset.val; wizSave(); renderWiz(); });
@@ -219,8 +219,7 @@ function wireStep(body) {
     if(missingMotionFrames(wizScript().data.shots[pair.index],pair.record)||
        wizardShotFrames(pair).some(({node:n})=>!storyboardFrameReady(n)&&!n.job&&!prepping.has(n.id)&&!n.frame_follow))
       return toast("请先到分镜图步骤补齐更新后的画面");
-    setWizardVideoQuality(pair.vid,1);
-    void generate(pair.vid).then(()=>{if(W&&$("#wiz").classList.contains("on"))renderWiz();});
+    void wizardGenerateBoundVideos(wizScript(),[pair],b);
   });
   $$("[data-motion-tail]",body).forEach(b=>b.onclick=async()=>{
     b.disabled=true;
@@ -306,9 +305,7 @@ async function wizGo(what, btn) {
     wizSig = ""; renderWiz();
   } else if (what === "genvids") {
     const pairs = shotPairs().filter(p => !storyboardVersionReady(p.vid) && !p.vid.job);
-    pairs.forEach(p => setWizardVideoQuality(p.vid,W.takes));
-    save();
-    await batchVideos(s); wizSig = ""; renderWiz();
+    await wizardGenerateBoundVideos(s,pairs,btn,{batch:true});
   } else if (what === "edit" || what === "quick" || what === "current-cut") {
     if (what === "edit") {
       const f = wizardFilm(s);

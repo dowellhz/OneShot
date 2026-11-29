@@ -43,7 +43,7 @@ w.fetch=async(url,options={})=>{
   const request=JSON.parse(options.body);
   (w.__previsRequests ||= []).push(request);
   const serial=w.__previsRequests.length, jid='preview-render-'+serial, ref='output:h3studio/previs'+serial+'.mp4';
-  const duration=request.span?(request.span[1]-request.span[0])/24:4;
+  const duration=request.output_ticks?request.output_ticks/24:request.span?(request.span[1]-request.span[0])/24:4;
   jobs.set(jid,{state:'done',meta:{mode_name:'白模预演渲染'},outputs:[
    {ref,url:'/media?ref='+encodeURIComponent(ref),meta:{width:720,height:1280,duration}}]});
   result={ids:[jid]};

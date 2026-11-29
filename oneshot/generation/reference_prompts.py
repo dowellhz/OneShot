@@ -184,7 +184,8 @@ def reference_prompt(raw, *, guide_frames=False):
     if raw.get("previs_guide"):
         n = 2 if extension or edit else 1
         guidance = "人物走位和空间关系，机位服从重拍方案。" if retake else "镜头运动、人物走位和空间构图。"
-        prompt = (f"参考 @视频{n} 的{guidance}"
+        priority = "帧与帧之间按参考视频的运镜方向和节奏移动机位。" if not retake else ""
+        prompt = (f"参考 @视频{n} 的{guidance}{priority}"
                   "按描述和参考图生成正式画面，使用正式场景的材质、光线和色彩。\n" + prompt)
     if extension in ("before","after"):
         direction = "向前" if extension=="before" else "向后"

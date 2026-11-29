@@ -35,6 +35,8 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
   const bid = boardId, t = OneShotI18n.t, pairs = shotPairs();
   let batch = run.videoBatch;
   if (!batch) {
+    if (!await prepareWizardPrevisMotion(script,pairs.filter(({vid})=>!storyboardVersionReady(vid)),{active,persist,wait,
+      notice:message=>wizardProductionStatus(run,"running",message)})) return false;
     const entries = [];
     for (const {vid} of pairs) {
       if (!active()) return false;

@@ -35,6 +35,7 @@ function pvEditFrame(image) {
 
 function pvGuideAvailable(version) {
   if(version?.source!=="previs")return false;
+  if(Number.isInteger(version.previs_output_ticks))return version.previs_output_ticks>=2*PV_FPS;
   const span=version.previs_span;
   if(Array.isArray(span))return span[1]-span[0]>=2*PV_FPS;
   return !Number.isFinite(version.seconds) || version.seconds>=2;

@@ -155,6 +155,11 @@ function storyboardFrameReady(n) {
 }
 function storyboardVersionReady(n) {
   const version=curV(n);
+  if (version && wizardMotionScript(n)) {
+    const guide=previsInput(n);
+    if (!guide?.version || version.video_recipe?.previs_guide?.ref!==guide.edge.ref ||
+        version.video_recipe?.provider!==n.data.provider) return false;
+  }
   return !!version&&!n.frame_follow&&!n.data.storyboard_stale_refs?.includes(version.ref);
 }
 
@@ -273,6 +278,11 @@ function videoReq(n, prompt, {silent=false}={}) {
   const sounds = audioInputs(n);
   const clips = videoInputs(n);
   const missingReference = message => { if(!silent)showErr(n,message); return null; };
+  const motionScript=wizardMotionScript(n);
+  if (motionScript) {
+    if (!wizardMotionService(wizardMotionSettings(motionScript))) return missingReference(OneShotI18n.t(WIZARD_PREVIS_UNAVAILABLE));
+    if (!guide) return missingReference(OneShotI18n.t("请回到向导的视频步骤，先准备白模运镜。"));
+  }
   const qualityPrecheck = videoQualityPrecheckEnabled(n);
   if (qualityPrecheck && !videoQualityPrecheckAvailable(n))
     return missingReference(OneShotI18n.t("当前设置无法预检，请选择本地 H3 BF16 或关闭质量预检"));

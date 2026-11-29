@@ -16,6 +16,7 @@ function wizardPrevisUI() {
     ${enabled ? OneShotI18n.html`<p class="est">${OneShotI18n.t(sources.length ?
       "用白模约束关键帧的机位和物体位置。按切点依次对应镜头，没有切点时复用同一场景。" :
       "先新建白模并摆好人物和道具，再回到这里继续。")}</p>` : ""}
+    ${enabled ? wizardMotionControls() : ""}
   </section>`;
 }
 
@@ -44,7 +45,10 @@ function wizardPrevisPlan(wizard) {
   if (!wizard.previs_enabled) return null;
   const source = wizardPrevisNodes().find(item => item.id === wizard.previs_node);
   if (!source) throw new Error(OneShotI18n.t("请先选择白模场景"));
-  return {node:source.id,scene:structuredClone(source.data.previs)};
+  const settings=wizard.previs_motion, service=settings?.enabled && wizardMotionService(settings);
+  if (settings?.enabled && !service) throw new Error(OneShotI18n.t(WIZARD_PREVIS_UNAVAILABLE));
+  return {node:source.id,scene:structuredClone(source.data.previs),
+    ...(service?{motion:{enabled:true,provider:service.id}}:{})};
 }
 
 function wizardPrevisTick(boundaries,index,fraction) {

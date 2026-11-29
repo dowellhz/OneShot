@@ -381,14 +381,18 @@ def render_span(scene, span=None):
     return tuple(span)
 
 
-def export(comfy_dir, scene, progress, cancelled, *, span=None):
+def export(comfy_dir, scene, progress, cancelled, *, span=None, output_ticks=None):
     width, height = ASPECTS[scene["aspect"]]
     start, end = render_span(scene,span)
-    total = end - start
+    total = output_ticks if output_ticks is not None else end - start
+    if output_ticks is None:
+        ticks = range(start, end)
+    else:
+        ticks = (start + round(frame * (end - start - 1) / max(total - 1, 1)) for frame in range(total))
     path, ref = render._new(comfy_dir, "output", "previs", ".mp4")
     try:
         meshes = {item["id"]:mesh_faces(item["triangles"]) for item in scene["objects"] if item["shape"] == "mesh"}
-        frames = (paint(scene, tick, width, height, meshes) for tick in range(start,end))
+        frames = (paint(scene, tick, width, height, meshes) for tick in ticks)
         count = render.encode_silent(path, frames, width, height, render.FPS, cancelled,
                                      lambda n:progress(n,total))
         if cancelled():
