@@ -3,8 +3,12 @@ name: Checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

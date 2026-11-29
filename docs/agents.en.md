@@ -43,7 +43,7 @@ This guide applies to the whole repository. See the [README](../README.md) for t
 
 ## Verification and review
 
-Run the relevant checks from the repository root. CPU regressions use `requirements-web.txt`. Frontend tests use Node.js 24.15 or a compatible version and install locked dependencies with `npm ci`. GitHub Actions runs the line limit and both regression suites on pushes to main and pull requests.
+Run the relevant checks from the repository root. CPU regressions use `requirements-web.txt`. Frontend tests use Node.js 24.15 or a compatible version and install locked dependencies with `npm ci`. GitHub Actions runs the backend, workspace, Chromium, and release manifest checks on pushes to `main` or `ci/**` and on pull requests.
 
 ```bash
 git diff --check
@@ -57,6 +57,7 @@ npm test
 
 - Prioritize normal entry points and scenarios most likely to regress. Use temporary data and mock external services in regression tests. When real model verification is needed, use an isolated instance and the existing GPU queue. Record the model, input settings, results, and any scope left unverified.
 - Name tests after the behavior they cover. In asynchronous tests, wait for state changes and record queue time separately from execution time. Clean up jobs and temporary files created by the test when it times out or exits.
+- For releases that change asynchronous interactions or CI, push to `ci/<change-name>` first. Wait for all four checks on that commit to pass before pushing the same commit to `main`. Use the failed step and its expected condition to diagnose failures.
 - Start reviews with permissions and data exposure, followed by incorrect results, destructive changes, queueing and retries, compatibility, and test coverage. Describe each finding with its trigger, impact, and file location. Sort findings by severity.
 - When tests fail, compare against the prior code with the same dependencies and environment. Report the checks actually run, any failures, and their causes. State the limits of verification when dependencies or hardware are missing.
 - Check the scope of a commit before creating it. Keep account data, databases, credentials, model weights, logs, and generated media in the runtime environment. Before deploying, verify startup, login, and affected workflows in an isolated instance. Check the production queue and rollback procedure.

@@ -10,7 +10,7 @@ import socket
 import subprocess
 import threading
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
@@ -77,16 +77,18 @@ class Fixture(SimpleHTTPRequestHandler):
         self.wfile.write(encoded)
 
 
-def wait(check):
+def wait(check, expected):
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
             if check():
                 return
+        except HTTPError:
+            raise
         except (ConnectionError, URLError):
             pass
         time.sleep(.1)
-    raise AssertionError("Browser or fixture did not become ready")
+    raise AssertionError(f"Chromium timed out waiting for {expected}")
 
 
 def browser_test(site, driver_url, chrome):
@@ -95,14 +97,21 @@ def browser_test(site, driver_url, chrome):
     def driver(route, body=None, method=None):
         data = None if body is None else json.dumps(body).encode()
         request = Request(driver_url + route, data=data, method=method, headers={"Content-Type": "application/json"})
-        with urlopen(request, timeout=15) as response:
-            return json.load(response)["value"]
+        try:
+            with urlopen(request, timeout=15) as response:
+                return json.load(response)["value"]
+        except HTTPError as error:
+            details = json.load(error).get("value", {})
+            raise AssertionError(f"WebDriver {route}: {details.get('message') or error.reason}") from error
 
     def command(route, body=None):
         return driver("/session/" + session + route, body)
 
     def js(code, *args):
         return command("/execute/sync", {"script": code, "args": args})
+
+    def wait_js(expected, code, *args):
+        wait(lambda: js(code, *args), expected)
 
     def pointer(*actions):
         command("/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
@@ -127,14 +136,15 @@ def browser_test(site, driver_url, chrome):
         }}})["sessionId"]
         command("/window/rect", {"width": 1260, "height": 850})
         command("/url", {"url": site + "/?board=browser-test"})
-        wait(lambda: js("return typeof B!=='undefined' && !!B?.nodes?.length"))
+        wait_js("the fixture canvas and its frame card", """return typeof B!=='undefined' && B?.nodes?.length &&
+            els.get('frame')?.querySelector('.card');""")
         js("clearCanvasSelection();setPPPin({x:135,y:105});")
         x, y = js("""const r=els.get('frame').querySelector('.card').getBoundingClientRect();
                          return [Math.round(r.left+75),Math.round(r.top+85)];""")
         pointer(move(x,y), {"type":"pointerDown","button":0})
         assert js("return sel.has('frame') && !$('#pp').classList.contains('on');")
         pointer({"type":"pointerUp","button":0})
-        assert js("""const [x,y]=arguments, r=$('#pp').getBoundingClientRect();
+        wait_js("the prompt panel opening after pointer release", """const [x,y]=arguments, r=$('#pp').getBoundingClientRect();
             return sel.has('frame') && $('#pp').classList.contains('on') &&
               x>=r.left && x<r.right && y>=r.top && y<r.bottom;""", x, y)
 
@@ -156,9 +166,10 @@ def browser_test(site, driver_url, chrome):
                   return [r.left+x*r.width/c.width,r.top+y*r.height/c.height];});""")
             touch("touchStart", a)
             touch("touchMove", b)
-            wait(lambda: js("return PV.editor.scene.camera.length===2;"))
+            wait_js(f"the new camera pose during dragging at {width}px", "return PV.editor.scene.camera.length===2;")
             touch("touchCancel")
-            assert js("return !PV.editor.drag && JSON.stringify(PV.editor.scene.camera)===arguments[0];", before)
+            wait_js(f"camera pose rollback after touch cancel at {width}px",
+                    "return !PV.editor.drag && JSON.stringify(PV.editor.scene.camera)===arguments[0];", before)
         click('[data-pv-plan-fit]')
         assert js("return pvElement('[data-pv-plan-zoom]').textContent==='100%';")
         js("""const make=(id,shape,x,h)=>({id,label:id,shape,width:.8,height:h,depth:.6,
@@ -174,7 +185,8 @@ def browser_test(site, driver_url, chrome):
           return [[px,py],layout.point(x+.22,z+.35)].map(([x,y])=>
             [Math.round(r.left+x*r.width/c.width),Math.round(r.top+y*r.height/c.height)]);""")
         pointer(move(*a),{"type":"pointerDown","button":0},move(*b),{"type":"pointerUp","button":0})
-        assert js("return pvActive(PV.editor).stances?.some(key=>key.t===38);")
+        wait_js("the contact handle committing a stance at frame 38",
+                "return !PV.editor.contactDrag && pvActive(PV.editor).stances?.some(key=>key.t===38);")
         click('[data-pv-object-id="straw"]')
         click('[data-pv-acting-prop] summary')
         click('[data-pv-bind]')
@@ -183,9 +195,11 @@ def browser_test(site, driver_url, chrome):
         assert js("""const E=PV.editor,item=pvActive(E);
           return item.attachments.map(e=>e.actor).join(',')==='mother,father' &&
             pvObjectAt(E.scene,item,54).x-pvObjectAt(E.scene,item,53).x>1;""")
+        js("""const review=pvElement('[data-pv-review]'), deferred=review.ontoggle;
+            review.ontoggle=event=>setTimeout(()=>deferred.call(review,event),100);""")
         click('[data-pv-review] summary')
-        wait(lambda: js("""const times=$$('[data-pv-review-jump] time');
-            return times.length===3 && times.every(t=>!!t.textContent);"""))
+        wait_js("all three timestamps in the blockout review", """const times=$$('[data-pv-review-jump] time');
+            return times.length===3 && times.every(t=>!!t.textContent);""")
         js("pvGoToTick(PV.editor,38);pvSelectObject(PV.editor,'camera');pvRefreshTrack(PV.editor);")
         click('[data-pv-variant-copy]')
         assert js("return PV.editor.variant==='B' && pvElement('[data-pv-update-frame]').disabled;")
@@ -193,7 +207,8 @@ def browser_test(site, driver_url, chrome):
         click('[data-pv-variant-adopt]')
         assert js("return PV.editor.variant==='A' && !pvElement('[data-pv-update-frame]').disabled;")
         click("[data-pv-update-frame]")
-        wait(lambda: js("return !PV.editor.sending && node('frame').versions.length===2;"))
+        wait_js("the uploaded composition to be saved in the original frame",
+                "return !PV.editor.sending && !PV.editor.frameSave && node('frame').versions.length===2;")
         assert js("""const frame=node('frame'), updated=curV(frame);
             const {previs,previs_alternate:alternate}=PV.editor.n.data;
             return updated.previs_frame.tick===38 && updated.ref===frame.data.previs_composition.ref &&
@@ -201,8 +216,8 @@ def browser_test(site, driver_url, chrome):
                 previs.objects[2].attachments.length===2;""")
         click("[data-pv-close]")
         js("const n=node('frame');n.job={ids:['lost-browser-job'],t0:Date.now()};renderJob(n);void poll();")
-        wait(lambda: js("""return !node('frame').job &&
-            $('.errbox',els.get('frame')).textContent.includes('任务已不可用');"""))
+        wait_js("the missing job to clear and show a recoverable message", """return !node('frame').job &&
+            $('.errbox',els.get('frame')).textContent.includes('任务已不可用');""")
         print("Chromium passed: prompt, zoomed dragging, contact handles, handover, review, and keyframe update.")
     finally:
         if session:
@@ -225,7 +240,7 @@ def main():
         process = subprocess.Popen([driver, f"--port={port}", "--allowed-ips=127.0.0.1"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            wait(lambda: urlopen(driver_url + "/status", timeout=1).close() is None)
+            wait(lambda: urlopen(driver_url + "/status", timeout=1).close() is None, "ChromeDriver startup")
             browser_test(f"http://127.0.0.1:{server.server_port}", driver_url, chrome)
         finally:
             process.terminate()
