@@ -96,19 +96,8 @@ async def trim_video(req):
             raise ValueError("剪辑点超出原视频范围")
         if data["action"] == "detect":
             return {"cuts":tools.video_split_points(path, points[0], points[-1], film.FPS, 12)}
-        results = []
-        try:
-            for start, end in zip(points, points[1:]):
-                clip = {"ref":ref, "in":start / film.FPS, "out":end / film.FPS, "tight":True,
-                        "audio_ref":ref, "audio_start":0}
-                result = film.render(config.COMFY_DIR, {"clips":[clip], "subtitles":False})
-                result.update(start=start / film.FPS, end=end / film.FPS)
-                results.append(result)
-        except Exception:
-            for result in results:
-                tools.ref_path(config.COMFY_DIR, result["ref"]).unlink(missing_ok=True)
-            raise
-        return {"clips":results}
+        return {"clips":render_trimmed_ranges(config.COMFY_DIR,ref,
+                                              [(a / film.FPS,b / film.FPS) for a,b in zip(points,points[1:])])}
 
     try:
         async with timeline_routes.RENDER_LOCK:
@@ -119,6 +108,25 @@ async def trim_video(req):
         clip["url"] = "/media?ref=" + quote(clip["ref"], safe="")
     media_routes.grant_media(req["user"], *(clip["ref"] for clip in result.get("clips", [])))
     return web.json_response(result)
+
+
+def render_trimmed_ranges(root, ref, ranges, cancelled=lambda:False):
+    results = []
+    try:
+        for start, end in ranges:
+            if cancelled():
+                raise film.Cancelled()
+            clip = {"ref":ref,"in":start,"out":end,"tight":True,"audio_ref":ref,"audio_start":0}
+            spec = {"clips":[clip],"subtitles":False}
+            result = film.render(root,spec,cancelled=cancelled)
+            results.append({**result,"start":start,"end":end})
+        if cancelled():
+            raise film.Cancelled()
+    except Exception:
+        for result in results:
+            tools.ref_path(root,result["ref"]).unlink(missing_ok=True)
+        raise
+    return results
 
 
 async def video_gif(req):

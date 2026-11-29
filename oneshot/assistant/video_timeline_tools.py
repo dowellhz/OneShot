@@ -164,6 +164,15 @@ async def edit_video_timeline(s, run, user, cid, name, args):
     title_changes = args.get("title_changes",[]) if editing_cutaways else args["changes"]
     edited_titles = change_titles(s.host.film,titles,title_changes,seconds) if title_changes else titles
     edited_cutaways = await change_cutaways(s,run,user,board,cutaways,args["changes"],seconds) if editing_cutaways else cutaways
+    if edited_titles == titles and edited_cutaways == cutaways:
+        return {"nodes":[],"text":"剪辑设置与所选版本相同。"}
+    timeline.update(titles=edited_titles,cutaways=edited_cutaways)
+    recipe.update(titles=edited_titles,cutaways=edited_cutaways)
+    mode = "补画面剪辑" if editing_cutaways else "标题剪辑"
+    return await save_video_timeline(s,run,user,cid,target,selected,video,timeline,recipe,mode)
+
+
+async def save_video_timeline(s, run, user, cid, target, selected, video, timeline, recipe, mode):
     board, target = video_node(s,run,user,target["id"],allow_film=True)
     matches = [i for i,v in enumerate(target.get("versions",[]),1) if v.get("ref")==selected["ref"]]
     if not matches:
@@ -171,21 +180,17 @@ async def edit_video_timeline(s, run, user, cid, name, args):
     source_index = selected["version"] if selected["version"] in matches else matches[0]
     if target.get("job"):
         raise ValueError("请等待当前视频任务完成后再剪辑")
-    if edited_titles == titles and edited_cutaways == cutaways:
-        return {"nodes":[],"text":"剪辑设置与所选版本相同。"}
-    timeline.update(titles=edited_titles,cutaways=edited_cutaways)
     spec = copy.deepcopy(timeline)
     for clip in spec["clips"]:
         if clip.get("remake_shot"):
             clip["remake_shot"]["node"] = clip.get("node")
     s.host.require_media(user,s.host.media_references(spec))
-    recipe.update(titles=edited_titles,cutaways=edited_cutaways,timeline=timeline)
+    recipe["timeline"] = timeline
     _, generation_recipe, data, inputs = video_edit_snapshot(s,run,board,target,source_index)
     if not generation_recipe and not video.get("node_data"):
         data = target.get("data",{})
     if not generation_recipe and not isinstance(video.get("input_edges"),list):
         inputs = [edge for edge in board.get("edges",[]) if edge.get("to")==target["id"]]
-    mode = "补画面剪辑" if editing_cutaways else "标题剪辑"
     label = target["name"] + " · " + mode
     await s.begin_generation(run,cid,"video",1,{"label":label,"node":target["id"],"spec":spec,"ref":selected["ref"]},
                              target_id=target["id"])

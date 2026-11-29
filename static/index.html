@@ -6,16 +6,16 @@
 <title>OneShot</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2231%22%20height%3D%2231%22%20rx%3D%227.5%22%20fill%3D%22%23242429%22%20stroke%3D%22%234a4a52%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%23ededf0%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M14%2011.6v8.8l6.8-4.4z%22%20fill%3D%22%23ededf0%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="/static/shared/type.css?v=1">
-<link rel="stylesheet" href="/static/canvas/canvas.css?v=80">
-<link rel="stylesheet" href="/static/canvas/canvas-nodes.css?v=3">
+<link rel="stylesheet" href="/static/canvas/canvas.css?v=81">
+<link rel="stylesheet" href="/static/canvas/canvas-nodes.css?v=4">
 <link rel="stylesheet" href="/static/canvas/canvas-node-controls.css?v=2">
-<link rel="stylesheet" href="/static/canvas/canvas-navigation.css?v=4">
+<link rel="stylesheet" href="/static/canvas/canvas-navigation.css?v=6">
 <link rel="stylesheet" href="/static/canvas/canvas-workflows.css?v=1">
-<link rel="stylesheet" href="/static/shared/i18n.css?v=1"><link rel="stylesheet" href="/static/editing/film-track-editor.css?v=4"><link rel="stylesheet" href="/static/editing/film-theme.css?v=1"><link rel="stylesheet" href="/static/generation/wizard-screenplay.css?v=2">
-<script src="/static/shared/locales/en-workspace.js?v=3"></script>
-<script src="/static/shared/locales/en-pages.js?v=12"></script>
+<link rel="stylesheet" href="/static/shared/i18n.css?v=1"><link rel="stylesheet" href="/static/editing/film-track-editor.css?v=4"><link rel="stylesheet" href="/static/editing/film-theme.css?v=2"><link rel="stylesheet" href="/static/generation/wizard-shot-review.css?v=1"><link rel="stylesheet" href="/static/generation/wizard-screenplay.css?v=4"><link rel="stylesheet" href="/static/generation/wizard-production.css?v=2">
+<script src="/static/shared/locales/en-workspace.js?v=5"></script>
+<script src="/static/shared/locales/en-pages.js?v=13"></script>
 <script src="/static/shared/locales/en-workflows.js?v=17"></script>
-<script src="/static/shared/locales/en-wizard.js?v=24"></script>
+<script src="/static/shared/locales/en-wizard.js?v=30"></script>
 <script src="/static/shared/locales/en-canvas-actions.js?v=4"></script>
 </head>
 <body>
@@ -341,18 +341,18 @@
 <script src="/static/assistant/agent-voice.js?v=11"></script>
 <script src="/static/assistant/creative-skills.js?v=3"></script>
 <script src="/static/assistant/creative-profile.js?v=2"></script>
-<script src="/static/assistant/drafts.js?v=1"></script>
-<script src="/static/assistant/agent-chat.js?v=131"></script>
+<script src="/static/assistant/drafts.js?v=2"></script>
+<script src="/static/assistant/agent-chat.js?v=132"></script>
 <script src="/static/assistant/chat-result-cards.js?v=1"></script>
 <script src="/static/assistant/chat-board-sync.js?v=3"></script>
-<script src="/static/assistant/chat-references.js?v=1"></script>
+<script src="/static/assistant/chat-references.js?v=2"></script>
 <script src="/static/assistant/chat-placement.js?v=1"></script>
 <script src="/static/assistant/chat-remake-plans.js?v=1"></script>
 <script src="/static/assistant/chat-questions.js?v=1"></script>
 <script src="/static/assistant/chat-message-events.js?v=1"></script>
 <script src="/static/assistant/chat-documents.js?v=1"></script>
 <script src="/static/assistant/chat-models.js?v=1"></script>
-<script src="/static/assistant/chat-sessions.js?v=1"></script>
+<script src="/static/assistant/chat-sessions.js?v=2"></script>
 <script src="/static/assistant/chat-conversation-memory.js?v=1"></script>
 <script src="/static/assistant/chat-task-center.js?v=2"></script>
 <script src="/static/assistant/chat-task-sound.js?v=1"></script>
@@ -370,9 +370,9 @@
 <script src="/static/memory/canvas-asset-bindings.js?v=1"></script>
 <script src="/static/generation/video-tools.js?v=1"></script>
 <script src="/static/generation/storyboard-continuity.js?v=2"></script>
-<script src="/static/generation/storyboard-expansion.js?v=8"></script>
+<script src="/static/generation/storyboard-expansion.js?v=9"></script>
 <script src="/static/generation/storyboard-revisions.js?v=3"></script>
-<script src="/static/generation/storyboard-batch.js?v=1"></script>
+<script src="/static/generation/storyboard-batch.js?v=2"></script>
 <script src="/static/memory/canvas-asset-placement.js?v=1"></script>
 <script src="/static/generation/storyboard-node.js?v=7"></script>
 <link rel="stylesheet" href="/static/memory/creative-memory.css?v=10">
@@ -389,9 +389,9 @@
 <script src="/static/editing/film-titles.js?v=4"></script>
 <script src="/static/editing/film-cutaways.js?v=2"></script>
 <script src="/static/editing/film-playlists.js?v=5"></script>
-<script src="/static/editing/film.js?v=50"></script>
+<script src="/static/editing/film.js?v=51"></script>
 <script src="/static/editing/film-audio-tracks.js?v=2"></script><script src="/static/editing/film-dubbing.js?v=4"></script>
-<script src="/static/editing/film-drafts.js?v=2"></script>
+<script src="/static/editing/film-drafts.js?v=3"></script><script src="/static/editing/project-timeline.js?v=2"></script>
 <script src="/static/editing/film-story-timing.js?v=1"></script>
 <script src="/static/editing/film-playback.js?v=3"></script>
 <script src="/static/editing/film-storyboard.js?v=3"></script>
@@ -401,8 +401,8 @@
 <script src="/static/editing/film-export.js?v=4"></script>
 <script src="/static/generation/queue-panel.js?v=2"></script>
 <script src="/static/generation/wizard-assets.js?v=7"></script><script src="/static/generation/wizard-media.js?v=9"></script>
-<script src="/static/generation/wizard-view.js?v=19"></script><script src="/static/generation/wizard-character-reference.js?v=6"></script>
-<script src="/static/generation/wizard-storyboard-review.js?v=5"></script><script src="/static/generation/wizard-video-batch.js?v=2"></script><script src="/static/generation/wizard-production.js?v=9"></script><script src="/static/generation/wizard-screenplay-edit.js?v=1"></script><script src="/static/generation/wizard-screenplay.js?v=2"></script><script src="/static/generation/wizard.js?v=36"></script>
+<script src="/static/generation/wizard-previs.js?v=3"></script><script src="/static/generation/wizard-view.js?v=24"></script><script src="/static/generation/wizard-character-reference.js?v=6"></script>
+<script src="/static/generation/wizard-storyboard-review.js?v=5"></script><script src="/static/generation/wizard-video-batch.js?v=5"></script><script src="/static/generation/wizard-shot-review.js?v=2"></script><script src="/static/generation/wizard-production-progress.js?v=2"></script><script src="/static/generation/wizard-production.js?v=14"></script><script src="/static/generation/wizard-screenplay-edit.js?v=2"></script><script src="/static/generation/wizard-screenplay.js?v=5"></script><script src="/static/generation/wizard.js?v=42"></script>
 <script src="/static/canvas/settings.js?v=6"></script>
 <script src="/static/console/account.js?v=16"></script>
 <link rel="stylesheet" href="/static/editing/video-remake.css?v=11">
@@ -421,7 +421,7 @@
 <script src="/static/generation/shot-range-picker.js?v=1"></script>
 <script src="/static/generation/shot-media-picker.js?v=1"></script>
 <script src="/static/generation/shot-editor.js?v=1"></script>
-<script src="/static/generation/shot-list.js?v=23"></script>
+<script src="/static/generation/shot-list.js?v=24"></script>
 <link rel="stylesheet" href="/static/canvas/node-search.css?v=3">
 <script src="/static/canvas/node-search.js?v=5"></script>
 <link rel="stylesheet" href="/static/canvas/canvas-comments.css?v=3">
@@ -440,30 +440,30 @@
 <script src="/static/canvas/canvas-nodes.js?v=2"></script>
 <script src="/static/canvas/canvas-connections.js?v=1"></script>
 <script src="/static/generation/canvas-video-settings.js?v=5"></script>
-<script src="/static/canvas/canvas-node-view.js?v=6"></script>
+<script src="/static/canvas/canvas-node-view.js?v=8"></script>
 <script src="/static/generation/canvas-video-queue.js?v=1"></script>
 <script src="/static/canvas/canvas-version-switch.js?v=2"></script>
 <script src="/static/generation/canvas-generation-drafts.js?v=3"></script>
 <script src="/static/canvas/canvas-edge-view.js?v=2"></script>
-<script src="/static/canvas/canvas-selection.js?v=3"></script>
+<script src="/static/canvas/canvas-selection.js?v=4"></script>
 <script src="/static/generation/prompt-panel-layout.js?v=1"></script>
-<script src="/static/generation/image-generation-request.js?v=5"></script>
+<script src="/static/generation/image-generation-request.js?v=6"></script>
 <script src="/static/generation/prompt-panel.js?v=11"></script>
 <script src="/static/generation/prompt-preview.js?v=4"></script>
-<script src="/static/canvas/media-preview.js?v=2"></script>
+<script src="/static/canvas/media-preview-video.js?v=2"></script><script src="/static/canvas/media-preview.js?v=6"></script>
 <script src="/static/canvas/canvas-gestures.js?v=5"></script>
 <script src="/static/canvas/canvas-context-menu.js?v=5"></script>
 <script src="/static/canvas/canvas-minimap.js?v=1"></script>
 <script src="/static/canvas/canvas-commands.js?v=1"></script>
-<script src="/static/canvas/canvas-keyboard.js?v=1"></script>
+<script src="/static/canvas/canvas-keyboard.js?v=4"></script>
 <script src="/static/canvas/canvas-clipboard.js?v=1"></script>
 <script src="/static/editing/image-panorama.js?v=2"></script>
-<script src="/static/generation/canvas-generation-receipt.js?v=1"></script><script src="/static/generation/canvas-generation.js?v=75"></script>
+<script src="/static/generation/storyboard-frame-follow.js?v=5"></script><script src="/static/generation/canvas-generation-receipt.js?v=2"></script><script src="/static/generation/canvas-generation.js?v=80"></script>
 <script src="/static/canvas/canvas-import.js?v=1"></script>
 <script src="/static/editing/frame-capture.js?v=2"></script>
 <script src="/static/memory/canvas-asset-drawer.js?v=1"></script>
 <script src="/static/generation/group-run-plan.js?v=1"></script>
-<script src="/static/generation/canvas-group-run.js?v=30"></script>
+<script src="/static/generation/canvas-group-run.js?v=31"></script>
 <script src="/static/generation/video-extension.js?v=6"></script>
 <script src="/static/editing/video-object.js?v=3"></script>
 <script src="/static/generation/video-drafts.js?v=11"></script>
@@ -483,11 +483,11 @@
 <link rel="stylesheet" href="/static/canvas/workflow-review.css?v=1">
 <script src="/static/canvas/workflow-review.js?v=5"></script>
 <link rel="stylesheet" href="/static/editing/previs-editor.css?v=8">
-<script src="/static/editing/previs-render.js?v=6"></script>
+<script src="/static/editing/previs-render.js?v=7"></script>
 <script src="/static/editing/previs-glb.js?v=5"></script>
 <script src="/static/editing/previs-editor.js?v=17"></script>
 <script src="/static/editing/previs-viewport.js?v=1"></script>
-<script src="/static/editing/previs-export.js?v=1"></script>
+<script src="/static/editing/previs-export.js?v=2"></script>
 <script src="/static/editing/previs-guides.js?v=1"></script>
 <script src="/static/editing/previs-motion.js?v=1"></script>
 <script src="/static/editing/previs-model-import.js?v=1"></script>

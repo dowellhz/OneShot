@@ -7,6 +7,7 @@ from oneshot.assistant import agent_editing
 from oneshot.assistant import agent_playlist
 from oneshot.assistant import agent_video
 from oneshot.assistant import creative_profile
+from oneshot.assistant import media_clip_tools, media_speech_tools, project_timeline_tools
 from oneshot.assistant.chat_state import ToolError
 from oneshot.editing.render import FPS, GIF_FPS, GIF_SIZES
 from oneshot.memory import creative_memory
@@ -42,6 +43,7 @@ STORYBOARD_ASSETS = prop("array",maxItems=8,items=prop("object",properties={
     "views":prop("array",minItems=1,maxItems=3,items=prop("string",enum=list(REFERENCE_VIEW_NAMES))),
 },required=["memory_id"],additionalProperties=False),
 description="该镜要采用的资产 ID 与可选定稿视角。空数组清除全部资产引用。")
+
 TOOLS = []
 
 
@@ -186,7 +188,12 @@ tool("image_decompose", "识别图片中的多个物体，保存为可移动、�
     "node_id":NODE, "version":prop("integer",minimum=1,maximum=5000)}, ["node_id"])
 agent_editing.register(TOOLS, tool, prop, NODE, STR, PROMPT)
 agent_video.register(tool, prop, NODE, PROMPT)
+project_timeline_tools.register(tool, prop, lambda name: next(
+    definition["function"]["parameters"]["properties"] for definition in TOOLS
+    if definition["function"]["name"] == name))
 agent_playlist.register(tool, prop, NODE)
+media_clip_tools.register(tool,prop,NODE)
+media_speech_tools.register(tool,prop,NODE)
 creative_memory.register(tool, prop, NODE)
 tool("creative_skill_load", "按本轮列出的技能编号加载创作流程，或加载该技能列出的 Markdown 参考路径。这是只读操作。",
      {"skill_id": NODE, "reference": prop("string", maxLength=180)}, ["skill_id"])
@@ -198,7 +205,8 @@ ANALYSIS_TOOLS = frozenset({"canvas_context","canvas_workflow_review","web_searc
     "workflow_template_search","workflow_template_inputs","storyboard_context","storyboard_visual_review","media_describe",
     "audio_services","creative_skill_load","image_layers_get","image_history","memory_search","memory_get",
     "video_models","video_object_settings","video_draft_status","video_titles_get","video_cutaways_get","video_previs_get",
-    "video_remake_status","video_playlist_read"})
+    "video_remake_status","video_playlist_read","project_timeline_get","video_audio_get","media_inspect","media_transcribe",
+    "media_dialogue_check","video_cut_detect"})
 PLAN_TOOLS = ANALYSIS_TOOLS | {"canvas_reference_plan","canvas_group_run_plan","storyboard_create_plan","storyboard_next_shot_plan",
     "storyboard_revision_plan","storyboard_range_run_plan","workflow_template_plan","video_remake_plan","video_previs_storyboard_plan"}
 

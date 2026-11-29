@@ -234,6 +234,9 @@ CREATE TABLE IF NOT EXISTS creative_skills (
 CREATE INDEX IF NOT EXISTS creative_skills_owner ON creative_skills(owner,updated);
 CREATE TABLE IF NOT EXISTS creative_skill_settings (
  owner INTEGER NOT NULL, skill_id TEXT NOT NULL, automatic INTEGER NOT NULL, PRIMARY KEY(owner,skill_id));
+CREATE TABLE IF NOT EXISTS film_project_drafts (
+ owner INTEGER NOT NULL, board_id TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL,
+ previous TEXT, updated REAL NOT NULL, PRIMARY KEY(owner,board_id));
 CREATE TABLE IF NOT EXISTS canvas_snapshot_copies (
  token TEXT NOT NULL, user_id INTEGER NOT NULL, board_id TEXT NOT NULL, PRIMARY KEY(token,user_id));
 CREATE TRIGGER IF NOT EXISTS canvas_snapshot_revoke AFTER DELETE ON canvas_snapshots

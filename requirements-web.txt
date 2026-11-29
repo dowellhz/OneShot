@@ -6,3 +6,4 @@ pypdf>=6.21,<8
 numpy
 cryptography
 opencv-contrib-python-headless>=4.10,<5
+opencc-python-reimplemented==0.1.7

@@ -12,8 +12,7 @@ import aiohttp
 from aiohttp import web
 
 from oneshot import config
-from oneshot.editing import audio_separation
-from oneshot.editing import image_editor
+from oneshot.editing import audio_separation, image_editor
 from oneshot.generation import generation_watermark
 from oneshot.generation import remote_jobs
 from oneshot.generation import tools
@@ -295,7 +294,7 @@ async def jobs(req):
             r["eta"] = round(remaining(j))
             if j["state"] == "queued":
                 r["ahead"] = j.get("ahead", 0)
-        r["elapsed"] = round(time.time() - (j.get("started") or j["created"]), 1)
+        r["elapsed"] = round((j.get("finished") or time.time()) - (j.get("started") or j["created"]), 1)
         out[i] = r
     req.app["creative_memory"].observe(u, out)
     return web.json_response(out)
@@ -348,7 +347,7 @@ def job_from_log(row):
     cap = row.get("capability")
     kind = "audio" if cap in AUDIO_GENERATION_MODES or cap == "audio_separation" else "image" if cap == "image" else "video"
     return {"id":row["id"], "kind":kind, "state":row["state"], "created":row.get("created") or time.time(),
-            "meta":{"label":row.get("label"), "uid":row.get("user_id"), "board":row.get("board_id"),
+            "started":row.get("started"), "finished":row.get("finished"), "meta":{"label":row.get("label"), "uid":row.get("user_id"), "board":row.get("board_id"),
                     "mode_name":(row.get("model") or "").replace("MiniMax-H3 ", "")}}
 
 
@@ -475,7 +474,8 @@ async def follow_engine(app):
                     j["phase"] = "queued"
                 if s.get("state") == "running":
                     if j["state"] != "running":
-                        j["state"] = "running"; j["started"] = s.get("started") or time.time()
+                        j.update(state="running", started=s.get("started") or time.time())
+                        db.task_update(i, state="running", started=j["started"])
                     j["value"], j["max"] = s.get("value"), s.get("max")
                     j["phase"] = s.get("phase") or ("decoding" if s.get("max") and (s.get("value") or 0) >= s["max"] else "sampling")
                     j["ahead"] = s.get("ahead", 0)

@@ -11,6 +11,7 @@ from aiohttp import web
 from oneshot.assistant import agent_editing
 from oneshot.assistant import agent_playlist
 from oneshot.assistant import agent_video
+from oneshot.assistant import media_clip_tools, media_speech_tools, workflow_template_tools
 from oneshot.assistant import creative_profile
 from oneshot.assistant import creative_skills
 from oneshot.assistant import storyboard_execution
@@ -21,6 +22,7 @@ from oneshot.assistant.chat_tools import (
     question_items,
     scoped_tools,
 )
+from oneshot.assistant import project_timeline_tools
 from oneshot.canvas import workflow_review
 from oneshot.editing import audio_separation
 from oneshot.integrations import web_research
@@ -95,36 +97,8 @@ class ToolExecution:
             return await self.wait_questions(run,user,cid,args)
         if name == "creative_directions":
             return {"creative_directions":args["directions"],"text":"比较创意方向"}
-        if name == "workflow_template_search":
-            rows = h.search_workflow_templates(user,args.get("scope","all"),args.get("terms",[]))
-            return {"workflow_templates":rows,"text":f"找到 {len(rows)} 个工作流模板" if rows else "没有匹配的工作流模板"}
-        if name in ("workflow_template_inputs","workflow_template_plan"):
-            row = h.workflow_template_by_id(user["id"],args["template_id"])
-            if row is None:
-                raise ToolError("该模板已撤销共享或不可用")
-            nodes = {node["id"]:node for node in row["data"]["nodes"]}
-            if name == "workflow_template_inputs":
-                selected = args.get("node_ids",nodes)
-                if any(nid not in nodes for nid in selected):
-                    raise ToolError("模板中没有指定的节点")
-                inputs = [{"node":nid,"name":nodes[nid]["name"],"field":key,"value":value[:500]}
-                          for nid in selected for key,value in h.template_node_inputs(nodes[nid]).items()]
-                return {"template_inputs":inputs[:24],"template_id":row["id"],"inputs_total":len(inputs),
-                        "text":f"已读取「{row['name']}」的可填写项"}
-            changes, seen = [], set()
-            for edit in args["changes"]:
-                nid, field = edit["node"],edit["field"]
-                fields = h.template_node_inputs(nodes[nid]) if nid in nodes else {}
-                if field not in fields or (nid,field) in seen:
-                    raise ToolError("填写项不存在或重复，请重新读取模板")
-                seen.add((nid,field))
-                if fields[field]!=edit["value"]:
-                    changes.append({**edit,"before":fields[field],"name":nodes[nid]["name"]})
-            if not changes:
-                raise ToolError("填写的内容与原模板相同")
-            scope = "presets" if row.get("builtin") else "private" if row["owner"]==user["id"] else "catalog"
-            return {"template_fill_plan":{"board":run["board_id"],"id":row["id"],"name":row["name"],"scope":scope,
-                                          "inputs":changes},"text":"已准备模板填写草稿，可在预览中核对和编辑。"}
+        if name in workflow_template_tools.NAMES:
+            return workflow_template_tools.execute(h,run,user,name,args)
         if name == "web_search":
             provider, sources = await web_research.search(self.app["http"],**args)
             items = [{**item,"id":f"{cid}-{i}"} for i,item in enumerate(sources,1)]
@@ -163,8 +137,14 @@ class ToolExecution:
                 return await creative_memory.execute(self, run, user, cid, name, args)
             except web.HTTPException as e:
                 raise ToolError(json.loads(e.text).get("error", e.reason)) from None
+        if name in project_timeline_tools.NAMES:
+            return await project_timeline_tools.execute(self,run,user,name,args)
         if name in agent_video.NAMES:
             return await agent_video.execute(self, run, user, cid, name, args)
+        if name in media_clip_tools.NAMES:
+            return await media_clip_tools.execute(self,run,user,cid,name,args)
+        if name in media_speech_tools.NAMES:
+            return await media_speech_tools.execute(self,run,user,cid,name,args)
         if name in agent_playlist.NAMES:
             return await agent_playlist.execute(self,run,user,cid,name,args)
         if name == "media_describe":

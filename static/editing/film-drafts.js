@@ -14,7 +14,8 @@ function saveFilmDraft(F = FILM) {
   const offset = clip ? Math.max(0, Math.min(clipLen(clip), filmClipOffset(F))) : 0;
   const spec = {...F.spec, clips:F.spec.clips.map(({src_len, ...c}) => c)};
   const state = JSON.stringify({spec, sel:F.sel, offset:Math.round(offset * 4) / 4, node:F.n?.id, target:F.target,
-    attempt:F.attempt,canvasAttempt:F.canvasAttempt,downloadExport:F.downloadExport,playlistBase:F.playlistBase,storySource:F.storySource});
+    attempt:F.attempt,canvasAttempt:F.canvasAttempt,downloadExport:F.downloadExport,playlistBase:F.playlistBase,storySource:F.storySource,
+    projectRevision:F.projectRevision});
   if (state === F.saved) return;
   if (F.tracks?.open) {
     const timeline = JSON.stringify(spec);

@@ -29,11 +29,12 @@ function stepIdea() {
   const model=wizardVideoModel();
   const qualities=!precheck&&model?.default_quality==="480p" ? Object.entries(model.qualities) : [["std","快速 480P"],["hd","高清 768P"]];
   const quality=precheck ? (["480p","std"].includes(W.quality)?"std":"hd") : W.quality;
-  const chip = (k, v, label = v) => `<button class="chip ${String(k==="quality_precheck"?precheck:k==="quality"?quality:W[k]) === String(v) ? "on" : ""}" data-set="${k}" data-val="${v}">${OneShotI18n.t(label)}</button>`;
+  const chip = (k, v, label = v) => `<button class="chip ${String(k==="quality_precheck"?precheck:k==="shot_review"?W.shot_review!==false:k==="quality"?quality:W[k]) === String(v) ? "on" : ""}" data-set="${k}" data-val="${v}">${OneShotI18n.t(label)}</button>`;
   return OneShotI18n.html`<div class="wz1">
     <h2>你想拍一个什么样的视频？</h2>
     <textarea id="wzIdea" rows="5" placeholder="用一两句话说说你的想法，例如：一只橘猫在雨夜给流浪狗送伞">${esc(W.idea)}</textarea>
     ${wizardMediaUI()}
+    ${wizardPrevisUI()}
     <div class="tpl"><span class="lab">没有灵感？试试这些：</span>${TEMPLATES.map((t, i) => `<button class="chip" data-tpl="${i}">${OneShotI18n.t(t.t)}</button>`).join("")}</div>
     ${SAMPLES.length ? OneShotI18n.html`<div class="gal"><span class="lab">看看做出来是什么样：</span><div class="gl">${sampleCards()}</div></div>` : ""}
     <div class="opts">
@@ -42,6 +43,7 @@ function stepIdea() {
       <div><span class="lab">画幅</span>${chip("aspect", "16:9", "横屏 16:9")}${chip("aspect", "9:16", "竖屏 9:16")}</div>
       <div><span class="lab">画质</span>${qualities.map(([key,label])=>chip("quality",key,label)).join("")}</div>
       ${CAPS_LIST.video_quality_precheck || precheck ? OneShotI18n.html`<div><span class="lab">质量预检</span>${chip("quality_precheck",true,"先用 INT8 检查")}${chip("quality_precheck",false,"直接生成")}</div>` : ""}
+      <div><span class="lab">成片前逐镜质检</span>${chip("shot_review",true,"开启")}${chip("shot_review",false,"直接合成")}</div>
       ${precheck ? OneShotI18n.html`<div class="est">每镜最多试生成五次，再用 BF16 生成一份定稿。</div>` : OneShotI18n.html`<div><span class="lab">每个镜头</span>${chip("takes",1,"出 1 个版本")}${chip("takes",2,"抽 2 个挑")}${chip("takes",3,"抽 3 个挑")}</div>`}
     </div>
     <div class="est">根据动作和台词决定镜头数。较长的段落会拆成多个镜头。</div>
@@ -123,25 +125,38 @@ function stepBoards() {
   return OneShotI18n.html`<div class="wz4"><p class="tip">核对每镜的构图和动作姿态。${missing ? OneShotI18n.t("有镜头还未准备分镜") : ready < images.length ?
     OneShotI18n.t("已完成 {ready}/{total} 张",{ready,total:images.length}) : OneShotI18n.t("画面已就绪")}</p>
     <div class="grid ${d.aspect === "9:16" ? "tall" : ""}">${cards.map(({node:image,phase,label,pair}) => {
-      const v=curV(image), busy=image.job, shot=d.shots[pair.index];
+      const v=curV(image), busy=image.job, shot=d.shots[pair.index], follow=frameFollowStatus(image);
+      const waiting=follow && follow!=="running";
       const shared=phase==="first"&&pair.record.shared_first;
       const pinned=phase==="first"&&shot.frame?.source==="wizard-opening";
       const middle=phase==="middle"&&wizardMiddleTiming(pair);
-      return OneShotI18n.html`<div class="bc"><div class="pic">${v ? OneShotI18n.html`<img src="${esc(v.url)}">` : ""}${busy ? OneShotI18n.html`<div class="pend"><div class="spin"></div>${jobText(image)}</div>` : !v ? OneShotI18n.html`<div class="pend">等待生成</div>` : ""}</div>
+      return OneShotI18n.html`<div class="bc"><div class="pic">${v ? OneShotI18n.html`<img src="${esc(v.url)}">` : ""}${waiting ? OneShotI18n.html`<div class="pend" role="status">${OneShotI18n.t(frameFollowMessage(image))}</div>` : busy ? OneShotI18n.html`<div class="pend"><div class="spin"></div>${jobText(image)}</div>` : !v ? OneShotI18n.html`<div class="pend">等待生成</div>` : ""}</div>
         <div class="cap"><b>${OneShotI18n.t("镜头 {number}",{number:pair.index+1})} · ${middle?OneShotI18n.t("中帧"):label}</b>${shared?"":verNav(image)}</div><div class="txt">${esc(shared?image.data.caption : phase==="first"?shot.keyframe:shot.motion_frames?.[phase]||image.data.caption)}</div>
         ${middle?OneShotI18n.html`<label class="wz-frame-time">时点 <input type="number" step="any" min="0.04" max="${(middle.maxFrame/24).toFixed(2)}" value="${Number(middle.time.toFixed(2))}" data-middle-time="${pair.index}" aria-label="${OneShotI18n.t("镜头 {number} 中帧时点（秒）",{number:pair.index+1})}" ${middle.editable?"":"disabled"}> ${OneShotI18n.t("秒")}</label>`:""}
-        ${v&&!storyboardFrameReady(image)?OneShotI18n.html`<p class="wz-shot-error" role="status">分镜描述已更新，请重新生成画面。</p>`:""}
+        ${v&&!follow&&!storyboardFrameReady(image)?OneShotI18n.html`<p class="wz-shot-error" role="status">分镜描述已更新，请重新生成画面。</p>`:""}
         ${phase==="first" ? wizardFrameReviewMarkup(pair) : ""}
         ${repeats.get(pair.index).has(phase) ? `<p class="wz-shot-error" role="status">${esc(OneShotI18n.t(
           "与「{frame}」使用同一张图或相同描述。需要动作推进时，请核对并调整这一帧。",
           {frame:repeats.get(pair.index).get(phase)}))}</p>` : ""}
-        ${pinned?OneShotI18n.html`<small class="est">已固定为上传的起始帧</small>`:shared?"":OneShotI18n.html`<div class="fix"><input placeholder="怎么改？例如：人物离镜头近一点" data-fix="${image.id}"><button class="ghost sm" data-redo="${image.id}" ${busy?"disabled":""}>${OneShotI18n.t(v ? "重画" : "生成")}</button></div>`}</div>`;
+        ${pinned?OneShotI18n.html`<small class="est">已固定为上传的起始帧</small>`:shared?"":OneShotI18n.html`<div class="fix"><input placeholder="怎么改？例如：人物离镜头近一点" data-fix="${image.id}"><button class="ghost sm" data-redo="${image.id}" ${busy&&!waiting?"disabled":""}>${OneShotI18n.t(waiting&&follow!=="failed"?"排队生成":v?"重画":"生成")}</button></div>`}</div>`;
     }).join("")}</div>
     <div class="nav"><button class="ghost" data-goto="2">← 制作素材</button>
       ${wizardFrameReviewInputs().length ? OneShotI18n.html`<button class="ghost" data-go="review-frames">检查关键帧变化</button>` : ""}
       ${missing||ready<images.length?OneShotI18n.html`<button class="ghost" data-go="fill-frames">补齐关键帧</button>`:""}
       <button class="go" data-go="${continuing?"continue-production":"videos"}" ${missing||ready<images.length ? "disabled" : ""}>${OneShotI18n.t(continuing?"继续制作":"下一步：生成视频 →")}</button></div></div>`;
 }
+function wizardVideoPlayer(node,version,className="") {
+  return OneShotI18n.html`<video class="${className}" src="${esc(version.url)}" controls controlslist="nofullscreen" playsinline preload="metadata"></video>
+    <button type="button" class="node-video-expand" data-wz-video-expand="${esc(node.id)}" aria-label="放大播放" title="放大播放">${ico("full")}</button>`;
+}
+
+function wireWizardVideoPlayer(body) {
+  $$("[data-wz-video-expand]",body).forEach(button=>button.onclick=()=>{
+    const source=node(button.dataset.wzVideoExpand);
+    lightbox(curV(source),source,{inline:$("video",button.parentElement)});
+  });
+}
+
 // ⑤ 视频
 function stepVideos() {
   const pairs = shotPairs(), d = wizScript().data, done = pairs.filter(p => storyboardVersionReady(p.vid)).length, busy = pairs.filter(p => p.vid.job).length;
@@ -153,19 +168,22 @@ function stepVideos() {
       OneShotI18n.t("全部生成好了。有多个版本的镜头，用 ‹ › 挑出最好的一版。")}</p>
     <div class="grid ${d.aspect === "9:16" ? "tall" : ""}">${pairs.map(p => {
       const i=p.index;
-      const v = curV(p.vid), s = d.shots[i] || {}, error=canvasGenerationError(p.vid);
-      return OneShotI18n.html`<div class="bc"><div class="pic">${v ? `<video src="${v.url}" controls playsinline preload="metadata"></video>` : curV(p.img) ? OneShotI18n.html`<img src="${curV(p.img).url}" class="dimg">` : ""}
-          ${p.vid.job ? OneShotI18n.html`<div class="pend"><div class="spin"></div>${jobText(p.vid)}</div>` : ""}</div>
+      const v = curV(p.vid), s = d.shots[i] || {}, error=canvasGenerationError(p.vid), follow=frameFollowStatus(p.vid);
+      return OneShotI18n.html`<div class="bc"><div class="pic">${v ? wizardVideoPlayer(p.vid,v) : curV(p.img) ? OneShotI18n.html`<img src="${curV(p.img).url}" class="dimg">` : ""}
+          ${follow&&follow!=="running" ? `<div class="pend" role="status">${esc(OneShotI18n.t(frameFollowMessage(p.vid)))}</div>` :
+            p.vid.job ? OneShotI18n.html`<div class="pend"><div class="spin"></div>${jobText(p.vid)}</div>` : ""}</div>
         <div class="cap"><b>${OneShotI18n.t("镜头 {number}",{number:i+1})}</b>${verNav(p.vid)}<span class="grow"></span>
           ${p.record.shared_first&&curV(node(scriptShotLinks(wizScript())[i-1]?.vid))?OneShotI18n.html`<button class="ghost sm" data-motion-tail="${i}" ${p.vid.job||scriptContinuityPending.has(p.vid)?"disabled":""}>接上一镜成片尾帧</button>`:""}
           <button class="ghost sm" data-vredo="${p.vid.id}" ${p.vid.job ? "disabled" : ""}>${OneShotI18n.t(v ? storyboardVersionReady(p.vid)?"再抽一个":"按新剧本生成" : "生成")}</button></div>
         <div class="txt">${esc((s.dialogue || []).join(" ") || (s.action || []).join("，"))}</div>
         ${wizardActionReview(p.vid,s.action_check)}
+        ${wizardShotReviewCard(p)}
         ${error?`<p class="wz-shot-error" role="status">${esc(error)}</p>`:""}</div>`;
     }).join("")}</div>
     <div class="nav"><button class="ghost" data-goto="3">← 分镜图</button>${unexpanded && missing.length ? OneShotI18n.html`<button class="ghost" data-go="repair-shots">补齐镜头节点</button>` : ""}
       ${done < pairs.length && !busy ? OneShotI18n.html`<button class="go" data-go="genvids">${OneShotI18n.t("开始生成（{count} 个镜头）",{count:pairs.length-done})}</button>` : ""}
-      <button class="go" data-goto="5" ${missing.length ? "disabled" : ""}>下一步：成片 →</button></div></div>`;
+      ${W.production?.shotReview ? OneShotI18n.html`<button class="go" data-resume-shot-review>继续质检并合成</button>`
+        : OneShotI18n.html`<button class="go" data-goto="5" ${missing.length ? "disabled" : ""}>下一步：成片 →</button>`}</div></div>`;
 }
 
 function wizardActionReview(video, check) {
@@ -198,7 +216,7 @@ function wireWizardActionReview(body) {
 function stepFilm() {
   const script = wizScript(), f = wizardFilm(script), v = f && curV(f);
   const missing = wizardMissingVideos(script);
-  return OneShotI18n.html`<div class="wz6">${f ? (f.job ? OneShotI18n.html`<div class="wait"><div class="spin"></div>正在合成成片… ${jobText(f)}</div>` : v ? OneShotI18n.html`<video src="${v.url}" controls playsinline class="final"></video>
+  return OneShotI18n.html`<div class="wz6">${f ? (f.job ? OneShotI18n.html`<div class="wait"><div class="spin"></div>正在合成成片… ${jobText(f)}</div>` : v ? OneShotI18n.html`<div class="wz-final-player">${wizardVideoPlayer(f,v,"final")}</div>
       <div class="row"><a class="go" href="${v.url}" download="${esc((wizScript()?.data.title || OneShotI18n.t("成片")).replace(/[\\/:*?"<>|]/g, ""))}.mp4">下载成片</a>${v.cover_url ? OneShotI18n.html`<a class="ghost" href="${v.cover_url}" download>下载封面</a>` : ""}
         <button class="ghost" data-go="edit">继续剪辑</button>${!missing.length ? OneShotI18n.html`<button class="ghost" data-go="current-cut">用当前镜头剪辑</button>` : ""}
         <button class="ghost" data-go="canvas">去画布精修</button></div>` : OneShotI18n.html`<div class="wait">上次合成没有成功。<button class="go" data-go="edit">重新打开剪辑台</button></div>`)

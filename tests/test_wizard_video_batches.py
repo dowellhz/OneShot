@@ -149,6 +149,46 @@ class WizardVideoBatches(ChatFixture):
         self.assertEqual((first["state"], first["error"], second["state"]),
                          ("error", "provider rejected first shot", "done"))
 
+    async def test_running_batch_cancels_only_shots_following_an_updated_frame(self):
+        self.board["edges"] = [{"from":"n1","to":"v1","role":"keyframe"},
+                               {"from":"n1","to":"v2","role":"first","ref":self.source["ref"]}]
+        for entry in self.body["entries"]:
+            entry["payload"]["images"][0].update(node_id="n1",role="frame")
+        path = wizard_batches.canvas_routes.board_path("test")
+        wizard_batches.canvas_routes.write_board(path,self.board)
+        first_polled, changed = asyncio.Event(), asyncio.Event()
+        cancelled = []
+
+        async def generate(request):
+            node = (await request.json())["prompt"]
+            return web.json_response({"ids":[node+"-job"]})
+
+        async def poll(request):
+            job = request.query["ids"]
+            if job=="v1-job":
+                first_polled.set()
+                await changed.wait()
+            return web.json_response({job:{"state":"done","outputs":[{"ref":"output:h3studio/shot.mp4"}]}})
+
+        async def cancel(request):
+            cancelled.extend((await request.json())["ids"])
+            return web.json_response({"ok":True})
+
+        with (
+            patch.object(wizard_batches.requests,"generate_canvas_request",side_effect=generate),
+            patch.object(wizard_batches.jobs,"jobs",side_effect=poll),
+            patch.object(wizard_batches.jobs,"cancel",side_effect=cancel),
+        ):
+            response = await self.client.post(self.path,json=self.body)
+            self.assertEqual(response.status,200,await response.text())
+            await asyncio.wait_for(first_polled.wait(),timeout=2)
+            self.board["nodes"][0]["job"] = {"ids":["frame-retake"]}
+            wizard_batches.canvas_routes.write_board(path,self.board)
+            changed.set()
+            await self.wait_state("done")
+        self.assertEqual(cancelled,["v1-job"])
+        self.assertEqual([step["state"] for step in wizard_batches.entries(self.batch_id)],["superseded","done"])
+
     async def test_server_renders_an_editable_cut_with_pinned_assets_and_measured_timing(self):
         a = RemakeFixture.make_clip("pinned", 3, (180, 30, 40), 220)
         b = RemakeFixture.make_clip("generated", 2, (25, 140, 30), 330)

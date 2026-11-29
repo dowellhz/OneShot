@@ -15,7 +15,7 @@ function updateSel({openPrompt = true} = {}) {
   els.forEach((el, id) => el.classList.toggle("sel", sel.has(id)));
   if (sel.size) { selEdge = null; drawEdges(); }
   showPanel(); placeOverlays(); drawMini();
-  if (typeof acRenderRefs === "function") acRenderRefs();
+  if (typeof acSyncCanvasReferences === "function") acSyncCanvasReferences();
 }
 function placeOverlays() {
   hideNodeToolTip();

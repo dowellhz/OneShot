@@ -112,10 +112,10 @@ async function pvExportFrame(E, download, free=false) {
   }
 }
 
-async function pvFramePng(scene,tick) {
+async function pvFramePng(scene,tick,options) {
   const frame=document.createElement("canvas");
   [frame.width,frame.height]=PV_SIZE[scene.aspect];
-  pvPaint(frame,scene,tick);
+  pvPaint(frame,scene,tick,null,options);
   const blob=await new Promise(resolve=>frame.toBlob(resolve,"image/png"));
   if (!blob) throw new Error("无法导出机位帧");
   return blob;

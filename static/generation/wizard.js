@@ -33,13 +33,13 @@ async function openWizard() {
   fetch("/api/samples").then(r => r.json()).then(x => { SAMPLES = x || []; if (W && W.step === 0) { wizSig = ""; renderWiz(); } }).catch(() => {});
   if (B.wiz && (!B.wiz.script || node(B.wiz.script))) W = B.wiz;
   else {
-    if (B.nodes.length) {   // a guided project gets its own board
+    if (B.nodes.length && !wizardPrevisNodes().length) {   // keep existing white models available to this wizard
       const id = "b" + Date.now().toString(36);
       await flushSave();
       await fetch("/api/board/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...emptyBoard(OneShotI18n.t("新项目")),auto_name:"project"}) });
       await openBoard(id);
     }
-    W = B.wiz = { step: 0, idea: "", style: STYLES[0], aspect: "16:9", dur: 15, quality: wizardVideoModel()?.default_quality || "hd", takes: 1, script: null };
+    W = B.wiz = { step: 0, idea: "", style: STYLES[0], aspect: "16:9", dur: 15, quality: wizardVideoModel()?.default_quality || "hd", takes: 1, shot_review:true, script: null };
   }
   $("#wiz").classList.add("on"); wizSig = ""; renderWiz(); resumeWizardProduction();
 }
@@ -105,9 +105,10 @@ function maxStep() {
   return 4;
 }
 function sigOf() {
+  if (wizardProductionVisible()) return wizardProductionProgressSignature();
   const s = wizScript(); if (!s) return "";
   const ns = [s, ...shotPairs().flatMap(p => [...wizardShotFrames(p).map(frame=>frame.node),p.vid]), ...imgInputs(s), ...B.nodes.filter(n => n.data.film)];
-  return JSON.stringify(ns.map(n => [n.id, n.versions.length, n.cur, n.job ? jobText(n) : 0, toolBusy.has(n.id), canvasGenerationError(n)])) + W.step + (s.data.shots || []).length;
+  return JSON.stringify(ns.map(n => [n.id, n.versions.length, n.cur, n.job ? jobText(n) : 0, frameFollowStatus(n), toolBusy.has(n.id), canvasGenerationError(n)])) + W.step + (s.data.shots || []).length;
 }
 setInterval(() => {
   if (!W || !$("#wiz").classList.contains("on")) return;
@@ -135,10 +136,10 @@ function wizardFilm(script) {
 }
 // ---- actions
 function wireStep(body) {
-  wireWizardMedia(body); wireWizardScreenplay(body);
+  wireWizardMedia(body); wireWizardScreenplay(body); wireWizardPrevis(body); wireWizardVideoPlayer(body);
   $$("[data-goto]", body).forEach(b => b.onclick = () => goStep(+b.dataset.goto));
   $$("[data-go]", body).forEach(b => b.onclick = () => wizGo(b.dataset.go, b));
-  $$("[data-set]", body).forEach(b => b.onclick = () => { const k = b.dataset.set; W[k] = k==="quality_precheck" ? b.dataset.val==="true" : ["dur", "takes"].includes(k) ? +b.dataset.val : b.dataset.val; wizSave(); renderWiz(); });
+  $$("[data-set]", body).forEach(b => b.onclick = () => { const k = b.dataset.set; W[k] = ["quality_precheck","shot_review"].includes(k) ? b.dataset.val==="true" : ["dur", "takes"].includes(k) ? +b.dataset.val : b.dataset.val; wizSave(); renderWiz(); });
   $$("[data-tpl]", body).forEach(b => b.onclick = () => { const i=+b.dataset.tpl, t = TEMPLATES[i]; Object.assign(W, { idea: wizardTemplateIdea(i), style: t.style, aspect: t.aspect, dur: t.dur }); wizSave(); renderWiz(); });
   $$("[data-sample]", body).forEach(b => b.onclick = () => showSample(SAMPLES[+b.dataset.sample]));
   const idea = $("#wzIdea", body); if (idea) { idea.oninput = () => { W.idea = idea.value; wizSave(); }; if (!W.idea) idea.focus(); }
@@ -188,7 +189,7 @@ function wireStep(body) {
       save(); render(s); renderWiz();
     });
   }
-  if (W.step === 2) { wireCast(body); wireWizardSuppliedAssets(body); queueMicrotask(startWizardOpeningAnalysis); } else if (W.step === 4) wireWizardActionReview(body);
+  if (W.step === 2) { wireCast(body); wireWizardSuppliedAssets(body); queueMicrotask(startWizardOpeningAnalysis); } else if (W.step === 4) { wireWizardActionReview(body); wireWizardShotReview(body); }
   $$("[data-middle-time]",body).forEach(input=>input.onchange=()=>{
     const pair=shotPairs().find(item=>item.index===Number(input.dataset.middleTime));
     const timing=pair&&wizardMiddleTiming(pair);
@@ -209,14 +210,14 @@ function wireStep(body) {
   $$("[data-redo]", body).forEach(b => b.onclick = () => {
     const n = node(b.dataset.redo), fix = $(`[data-fix="${n.id}"]`, body).value.trim();
     if (n.data.base_prompt == null) n.data.base_prompt = n.data.prompt;
-    n.data.prompt = n.data.base_prompt + (fix ? `。调整：${fix}` : "");
+    if (fix || !n.frame_follow) n.data.prompt = n.data.base_prompt + (fix ? `。调整：${fix}` : "");
     save(); generate(n); setTimeout(renderWiz, 300);
   });
   $$("[data-vredo]", body).forEach(b => b.onclick = () => {
     const pair=shotPairs().find(item=>item.vid.id===b.dataset.vredo);
     if(!pair)return;
     if(missingMotionFrames(wizScript().data.shots[pair.index],pair.record)||
-       wizardShotFrames(pair).some(frame=>!storyboardFrameReady(frame.node)))
+       wizardShotFrames(pair).some(({node:n})=>!storyboardFrameReady(n)&&!n.job&&!prepping.has(n.id)&&!n.frame_follow))
       return toast("请先到分镜图步骤补齐更新后的画面");
     setWizardVideoQuality(pair.vid,1);
     void generate(pair.vid).then(()=>{if(W&&$("#wiz").classList.contains("on"))renderWiz();});
@@ -357,7 +358,7 @@ async function newWizardProject() {
     await fetch("/api/board/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...emptyBoard(OneShotI18n.t("新项目")),auto_name:"project"}) });
     await openBoard(id);
   }
-  W = B.wiz = { step: 0, idea: "", style: STYLES[0], aspect: "16:9", dur: 15, quality: wizardVideoModel()?.default_quality || "hd", takes: 1, script: null };
+  W = B.wiz = { step: 0, idea: "", style: STYLES[0], aspect: "16:9", dur: 15, quality: wizardVideoModel()?.default_quality || "hd", takes: 1, shot_review:true, script: null };
   $("#wiz").classList.add("on"); wizSig = "";
 }
 async function loadSamples() { try { SAMPLES = await (await fetch("/api/samples")).json() || []; } catch {} return SAMPLES; }
@@ -460,7 +461,7 @@ function initWizard() {
 .bc .fix { display: flex; gap: 6px; padding: 8px 10px 10px; } .bc .fix input { padding: 4px 8px !important; font-size: var(--fs-small); min-width: 0; } .bc button { white-space: nowrap; flex: none; }
 .vn { display: inline-flex; align-items: center; gap: 2px; color: var(--dim); font-size: var(--fs-caption); }
 .vn button { border: none; background: #222; color: #ddd; width: 20px; height: 20px; border-radius: 6px; }
-.wz6 .final { width: 100%; max-height: 62vh; background: #000; border-radius: 14px; }
+.wz-final-player { position: relative; } .wz6 .final { width: 100%; max-height: 62vh; background: #000; border-radius: 14px; }
 .gal .gl { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0 4px; }
 .gal .gc { position: relative; flex: none; width: 150px; border: 1px solid var(--line); background: #141417; border-radius: 12px; padding: 0 0 8px; text-align: left; overflow: hidden; color: var(--text); }
 .gal .gc img { width: 100%; height: 100px; object-fit: cover; display: block; background: #000; }

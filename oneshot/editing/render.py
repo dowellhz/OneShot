@@ -99,6 +99,32 @@ def playlist_revision(spec):
     return hashlib.sha256(json.dumps(spec,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
+def timeline_clip_window(clip, start, end, duration, *, original=False, full_source=False):
+    speed = clip_speed(clip)
+    still = clip.get("kind") == "image"
+    start = max(0.0, start)
+    exact = clip.get("frames") if full_source else None
+    if still and full_source:
+        raise ValueError("重制原片时间线仅支持视频")
+    if speed != 1 and full_source:
+        raise ValueError("原片时间轴导出无法变速")
+    if speed != 1 or not still and clip.get("tight") is True:
+        if not 0 <= start < end <= duration + 1/FPS:
+            raise ValueError("逐帧剪辑点超出视频范围")
+        exact = max(1,math.floor((end-start)/speed*FPS+.5)) if speed != 1 else max(1,round((end-start)*FPS))
+    if exact is None:
+        minimum = 1/FPS if original and clip.get("audio_start") is not None else .5
+        end = min(max(end,start+minimum),duration if duration > 0 else end)
+        exact = max(1,round((end-start)*FPS))
+    return start, end, exact, speed
+
+
+def timeline_overlap(transition, frames, following):
+    if transition != "fade" or following is None:
+        return 0
+    return min(max(1,round(TRANS*FPS)),frames//2,following//2)
+
+
 def render(comfy_dir: Path, spec: dict, progress=lambda done, total: None, cancelled=lambda: False,
            *, source_audio: Path | None = None, display=True, max_side=None) -> dict:
     import av
@@ -114,23 +140,11 @@ def render(comfy_dir: Path, spec: dict, progress=lambda done, total: None, cance
     info, audio_sources = [], {}
     for c in clips:
         p, w, h, dur, t0, t1 = clip_info(comfy_dir, c, display=display)
-        speed = clip_speed(c)
         is_still = c.get("kind") == "image"
-        if is_still and source_audio is not None:
-            raise ValueError("重制原片时间线仅支持视频")
-        t0 = max(0.0, t0)
-        exact = c.get("frames") if source_audio is not None else None
-        if speed != 1 and source_audio is not None:
-            raise ValueError("原片时间轴导出无法变速")
-        if speed != 1 or not is_still and c.get("tight") is True:
-            if not 0 <= t0 < t1 <= dur + 1 / FPS:
-                raise ValueError("逐帧剪辑点超出视频范围")
-            exact = max(1, math.floor((t1-t0) / speed * FPS + .5)) if speed != 1 else max(1, round((t1-t0)*FPS))
-        if exact is None:
-            minimum = 1 / FPS if spec.get("remake_audio") and c.get("audio_start") is not None else .5
-            t1 = min(max(t1, t0 + minimum), dur if dur > 0 else t1)
+        t0,t1,frames,speed = timeline_clip_window(c,t0,t1,dur,original=bool(spec.get("remake_audio")),
+                                                  full_source=source_audio is not None)
         audio_window = clip_source_audio(comfy_dir, c, t0, t1, audio_sources)
-        info.append({"path": p, "still": c["ref"] if is_still else None, "t0": t0, "t1": t1, "n": exact if exact is not None else max(1, int(round((t1 - t0) * FPS))),
+        info.append({"path": p, "still": c["ref"] if is_still else None, "t0": t0, "t1": t1, "n": frames,
                      "trans": c.get("trans") or "cut", "vol": float(c.get("volume", 1.0)), "subs": c.get("subs") or [],
                      "audio_start": c.get("audio_start"), "audio_window": audio_window, "tight":c.get("tight") is True,
                      "captions": subtitle_captions(c["captions"]) if "captions" in c else None,
@@ -154,13 +168,12 @@ def render(comfy_dir: Path, spec: dict, progress=lambda done, total: None, cance
             raw = {**raw,"duration":length}
         graphics = broll.recipe(raw,kind,length)
     composite_graphics = broll.frames(graphics,W,H,FPS,title_overlay,FONT)
-    nt = max(1, int(round(TRANS * FPS)))
-    # timeline layout: a fade overlaps the next clip by nt frames; a dip to black does not
+    # A fade overlaps the next clip; a dip to black preserves the clip durations.
     starts, pos = [], 0
     for i, c in enumerate(info):
         starts.append(pos)
-        ov = nt if i + 1 < len(info) and c["trans"] == "fade" else 0
-        ov = min(ov, c["n"] // 2, info[i + 1]["n"] // 2) if ov else 0
+        following = info[i+1]["n"] if i+1<len(info) else None
+        ov = timeline_overlap(c["trans"],c["n"],following)
         c["ov"] = ov
         pos += c["n"] - ov
     total = pos

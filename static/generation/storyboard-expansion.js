@@ -54,7 +54,7 @@ function makeShotMotionFrame(script,shot,settings,index,phase,prior,x,y) {
   const image=addNode("image",x,y,{...data,aspect:script.data.aspect,quality:"4mp",image_ref_seq:1},
     {name:`镜${index+1} · ${moment}`});
   const opening=shot.frame?.source==="wizard-opening"&&curV(prior)?.ref===shot.frame.ref;
-  B.edges.push({from:prior.id,to:image.id,prompt_slot:1,image_use:"camera",...(opening?{ref:shot.frame.ref}:{})});
+  B.edges.push({from:prior.id,to:image.id,prompt_slot:1,image_use:script.data.wizard_media?.previs?"reference":"camera",...(opening?{ref:shot.frame.ref}:{})});
   addStoryboardImageReferences(image,settings.frameReferences);
   return image;
 }
@@ -89,13 +89,14 @@ function scriptShotSettings(script,shot,refs=scriptRefs(script)) {
   const refOf=name=>refs.find(ref=>namedAsset(ref.name)===namedAsset(name)) ||
     (!data.wizard_media && refs.find(ref=>ref.name.includes(name)||name.includes(ref.name)));
   const characters=shot.characters||[], cast=data.characters||[];
-  const references=[...new Map(characters.map(refOf).filter(Boolean).map(ref=>[ref.node.id,ref])).values()].slice(0,8);
+  const referenceLimit=data.wizard_media?.previs?7:8;
+  const references=[...new Map(characters.map(refOf).filter(Boolean).map(ref=>[ref.node.id,ref])).values()].slice(0,referenceLimit);
   const visuals=(shot.visual_asset_keys||[]).flatMap(key=>{
     const asset=(data.visual_assets||[]).find(item=>item.key===key);
     const source=asset&&wizardVisualAssetNode(script,asset);
     const input=source&&imageInputs(script).find(({source:n,edge,version})=>n===source&&edge.ref&&version?.ref);
     return input?[{node:source,ref:input.version.ref,pinned:true,kind:asset.kind,look:asset.look,name:asset.name}]:[];
-  }).slice(0,8-references.length);
+  }).slice(0,referenceLimit-references.length);
   const intro=references.map((ref,i)=>`@图${i+1} 是${ref.name}`).join("，");
   const frameReferences=[...references.map(ref=>({...ref,kind:"character"})),...visuals];
   const assets=storyboardAssetTokens(script,shot,frameReferences);
@@ -139,7 +140,7 @@ function expandScript(n, indexes=null, {recordUndo=true}={}) {
     let img=node(pair?.img), vid=node(pair?.vid);
     const prior=shots[i-1], previousPair=assembled.get(i-1)||links?.[i-1];
     const previousTail=node(previousPair?.motion_frames?.end);
-    const continuous=s.motion_frames&&s.continues_previous===true&&prior&&previousTail&&s.scene&&
+    const continuous=!d.wizard_media?.previs&&s.motion_frames&&s.continues_previous===true&&prior&&previousTail&&s.scene&&
       ["scene","shot_size","camera"].every(key=>s[key]===prior[key])&&
       [...(s.visual_asset_keys||[])].sort().join("|")===[...(prior.visual_asset_keys||[])].sort().join("|");
     if(!img&&continuous)img=previousTail;

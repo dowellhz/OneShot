@@ -23,6 +23,7 @@ function navigateHoveredVersion(event) {
 }
 
 addEventListener("keydown", e => {
+  if (isNativeFullscreenVideo() || document.fullscreenElement?.matches(".light-view")) return;
   if (e.key === "Escape" && nodePinTrigger) {
     const button = nodePinTrigger;
     e.preventDefault(); closeMenus(); button.focus(); hideNodeToolTip(); return;

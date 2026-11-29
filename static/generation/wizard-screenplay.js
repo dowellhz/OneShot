@@ -11,6 +11,18 @@ function refreshWizardScreenplay() {
   if ($("#wiz").classList.contains("on")) renderWiz();
 }
 
+function openCompiledStoryboard(state,result) {
+  const script = wizScript();
+  applyStoryboardResult(script,result,{resetLinks:true,wizardMedia:state.media,approvedScreenplay:state.manuscript});
+  Object.assign(script.data,{screenplay_audit:state.audit,screenplay_versions:state.versions || [],
+    screenplay_outline:state.outline || null,screenplay_source:state.source,screenplay_revision:state.revision});
+  delete W.screenplay;
+  wizSave();
+  refreshWizardScreenplay();
+  $("#wzBody").scrollTop = 0;
+  $("#wzTitle")?.focus({preventScroll:true});
+}
+
 async function wizardStartScreenplay(complete=false) {
   const wizard = W, board = B;
   if (!canvasCanEdit() || activeScreenplays.has(wizard) || wizard.production && wizard.production.status !== "done") return;
@@ -41,13 +53,11 @@ async function wizardScreenplayRequest(state, operation, fields={}) {
   activeScreenplays.add(state);
   delete state.error;
   refreshWizardScreenplay();
+  if (state.pending.operation === "compile" && $("#wiz").classList.contains("on")) $("#wzBody").scrollTop = 0;
   try {
     while (current() && state.pending) {
       wizSave();
-      await flushSave();
-      if (!current()) return;
-      if (savePending?.id === bid || AC.pending.has(bid) || !boardSaveRetry.hidden)
-        throw new Error("制作进度未保存，请检查连接后继续。");
+      if (!await flushWizardProgress(bid,current)) return;
       const pending = state.pending;
       let receipt = await api("/api/wizard/screenplay",pending);
       while (current() && receipt.state === "running") {
@@ -77,16 +87,13 @@ async function wizardScreenplayRequest(state, operation, fields={}) {
       } else if (pending.operation === "revise") {
         state.suggestion = {scene:result.scene, data:result.scene_data};
       } else if (pending.operation === "compile") {
-        state.audit = result.screenplay_audit;
-        if (state.audit?.ok) {
-          applyStoryboardResult(script,result,{resetLinks:true,wizardMedia:state.media,approvedScreenplay:pending.manuscript});
-          script.data.screenplay_audit = state.audit;
-          script.data.screenplay_versions = state.versions || [];
-          script.data.screenplay_outline = state.outline || null;
-          script.data.screenplay_source = state.source;
-          script.data.screenplay_revision = state.revision;
-          delete W.screenplay;
-        }
+        delete state.storyboardPreview;
+        const report = result.screenplay_audit;
+        // Audit events have numeric IDs for the model. Canvas node IDs must be strings.
+        state.audit = report && {...report,events:report.events.map(({id,...event})=>event)};
+        if (state.audit?.ok) openCompiledStoryboard(state,result);
+        else if (result.storyboard_preview) state.storyboardPreview = result.storyboard_preview;
+        if (!state.audit?.ok && $("#wiz").classList.contains("on")) $("#wzBody").scrollTop = 0;
       }
       wizSave();
     }
@@ -114,22 +121,41 @@ function screenplayApprovedMarkup(draft) {
     ${screenplayFixedMarkup(draft)}${draft.beats.map((scene,index)=>`<h3>${esc(OneShotI18n.t("第 {number} 场",{number:index+1}))}</h3>${screenplaySceneMarkup(scene)}`).join("")}</details>` : "";
 }
 
+function screenplayTaskStatus(state,busy) {
+  const {t,html} = OneShotI18n;
+  const jobs = {outline:"正在提取大纲…",write:"正在写剧本…",review:"正在独立审稿…",revise:"正在修订这一场…",compile:"正在按定稿拆分镜…"};
+  const pending = state.pending, error = !busy && state.error, conflict = !busy && AC.pending.has(boardId);
+  const needsReview = !pending && state.audit?.ok === false;
+  if (!pending && !error && !needsReview) return "";
+  const title = busy ? jobs[pending?.operation] : error ? "剧本任务已暂停" : needsReview ? "分镜需要核对" : "剧本任务等待恢复";
+  return html`<div class="wz-screenplay-task ${error || needsReview?"has-error":""}">
+    <div role="${error || needsReview?"alert":"status"}">
+      <strong>${esc(t(title || "剧本任务"))}</strong>
+      ${error ? `<p>${esc(t(error))}</p>` : ""}
+      ${needsReview ? html`<p>${t(state.storyboardPreview ? "自动审核发现重复动作，已保留可编辑的分镜草稿。" : "拆分镜审核未通过，请查看下方指出的场次。")}</p>` : ""}
+    </div>
+    ${busy ? '<span class="spin" aria-hidden="true"></span>' : !canvasCanEdit() ? "" : conflict ?
+      html`<button type="button" class="ghost" data-screenplay-conflict>处理保存冲突</button>` : pending ?
+      html`<button type="button" class="ghost" data-screenplay="resume">恢复剧本任务</button>` :
+      state.storyboardPreview && !state.editing && !state.suggestion ? html`<button type="button" class="ghost" data-screenplay="open-preview">查看分镜草稿</button>` : ""}
+  </div>`;
+}
+
 function renderWizardScreenplay(state) {
   const { t, html } = OneShotI18n;
   const busy = activeScreenplays.has(state) || toolBusy.has(state.script), draft = state.manuscript;
   const locked = !canvasCanEdit() || !!state.pending || busy;
   const disabled = locked ? "disabled" : "";
   const reviewed = state.reviewed === state.revision;
-  const jobs = {outline:"正在提取大纲…",write:"正在写剧本…",review:"正在独立审稿…",revise:"正在修订这一场…",compile:"正在按定稿拆分镜…"};
-  const status = busy && state.pending ? `<p role="status">${esc(t(jobs[state.pending.operation]))}</p>` : "";
-  const resume = state.pending && !busy && canvasCanEdit() ? html`<button class="go" data-screenplay="resume">恢复剧本任务</button>` : "";
   const button = () => html`<button class="go" data-screenplay="write" ${disabled}>重试写剧本</button>`;
   return html`<section class="wz2 wz-screenplay">
-    <h2>剧本初稿</h2>
-    ${state.error&&!busy?`<p role="alert">${esc(t(state.error))}</p>`:""}${status}${resume}
+    <header class="wz-screenplay-header">
+      <h2>剧本初稿</h2>
+      ${screenplayTaskStatus(state,busy)}
+      ${draft?.intent?`<p class="est">${esc(draft.intent)}</p>`:""}
+    </header>
     ${draft ? html`
       ${screenplayAuditMarkup(state.audit)}
-      ${draft.intent?`<p>${esc(draft.intent)}</p>`:""}
       ${screenplayLocksMarkup(state,disabled)}
       ${screenplayVersionMarkup(state,disabled)}
       ${reviewed && !state.notes.length?html`<p class="est">审稿未发现能定位到正文的问题。</p>`:""}
@@ -150,7 +176,7 @@ function renderWizardScreenplay(state) {
       }).join("")}</div>
       <div class="nav"><button class="ghost" data-goto="0">← 想法</button>
         <button class="ghost" data-screenplay="review" ${disabled}>独立审稿</button>
-        <button class="go" data-screenplay="compile" ${locked||!reviewed||state.suggestion||state.editing?"disabled":""}>确认定稿并拆分镜 →</button></div>`
+        <button class="go" data-screenplay="compile" ${locked||!reviewed||state.suggestion||state.editing?"disabled":""}>${t(state.audit?.ok===false ? "重新拆分镜" : "确认定稿并拆分镜 →")}</button></div>`
     : state.complete ? html`<div class="nav"><button class="ghost" data-goto="0">← 想法</button>${!state.pending?button():""}</div>`
       : screenplayOutlineMarkup(state,locked)}
   </section>`;
@@ -170,6 +196,16 @@ function wireWizardScreenplay(body) {
   };
   const state = wizardScreenplay();
   if (!state) return;
+  const conflict = $("[data-screenplay-conflict]",body);
+  if (conflict) conflict.onclick=async ()=>{
+    const dialog=$("#canvasConflictReview"), id=boardId;
+    dialog.addEventListener("close",()=>{
+      if (boardId!==id || AC.pending.has(id) || !B.wiz) return;
+      W=B.wiz;
+      refreshWizardScreenplay();
+    },{once:true});
+    await showCanvasConflict(id);
+  };
   wireScreenplayEditor(body,state);
   $$("[data-screenplay-note]",body).forEach(input=>input.oninput=()=>{
     const number = input.closest("[data-screenplay-scene]").dataset.screenplayScene;
@@ -179,7 +215,9 @@ function wireWizardScreenplay(body) {
   $$("[data-screenplay]",body).forEach(button=>button.onclick=()=>{
     const action = button.dataset.screenplay;
     const number = Number(button.closest("[data-screenplay-scene]")?.dataset.screenplayScene);
-    if (["adopt","discard"].includes(action)) {
+    if (action === "open-preview" && state.storyboardPreview && !state.pending && !state.editing && !state.suggestion) {
+      openCompiledStoryboard(state,state.storyboardPreview);
+    } else if (["adopt","discard"].includes(action)) {
       if (action === "adopt" && state.suggestion?.scene === number) {
         replaceScreenplayScene(state,number,state.suggestion.data);
         delete state.instructions?.[number];

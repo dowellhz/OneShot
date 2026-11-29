@@ -191,14 +191,25 @@ class AssistantVideoRegeneration(ChatFixture):
         local = server.providers.get("local_h3")
         with patch.object(video_reference,"reference_routes",return_value=[]), patch.object(server.providers,"all_providers",return_value=[local]), \
                 patch.object(generation_requests,"generate_request",side_effect=submit):
-            for direction, position, role in (("after","last","first"),("before","first","last")):
+            cases = [
+                ("after", "last", "first", {"method":"frame","provider":local["id"],"selected_model":"h3-video"}),
+                ("before", "first", "last", {"method":"auto","provider":local["id"],"selected_model":"h3-video"}),
+                ("after", "last", "first", {}),
+            ]
+            for direction, position, role, selection in cases:
+                extend = {"node_id":"n3","version":1,"direction":direction,"duration":2.4,"prompt":"列车靠站",**selection}
+                invalid_model = not received
+                rejected_calls = [call("video_extend",{**extend,"selected_model":"missing-local-model"},"invalid-model")] if invalid_model else []
                 self.svc.model.side_effect = [
-                    call("video_extend",{"node_id":"n3","version":1,"direction":direction,"duration":2.4,"prompt":"列车靠站"}),
+                    *rejected_calls, call("video_extend",extend),
                     call("video_extend",{"node_id":"n3","version":1,"direction":direction,"method":"frame","prompt":"再次接拍"},"extension-extra"),
                     answer(),
                 ]
-                rid = await self.send("用本地服务接拍",f"local-extension-{direction}",["n3"])
+                rid = await self.send("用本地服务接拍",f"local-extension-{len(received)}",["n3"])
                 await self.wait(rid)
+                if invalid_model:
+                    rejected = db.one("SELECT result FROM chat_calls WHERE run_id=? AND args LIKE ?",rid,"%missing-local-model%")
+                    self.assertIn("所选模型已不可用",json.loads(rejected["result"])["error"])
                 saved = self.load()
                 image, result = saved["nodes"][-2:]
                 self.assertEqual(image["versions"][0]["capture"]["source_ref"],old["ref"])
@@ -209,6 +220,7 @@ class AssistantVideoRegeneration(ChatFixture):
                 payload = received[-1]
                 self.assertNotIn("video_refs",payload)
                 self.assertEqual(payload["provider"],local["id"])
+                self.assertEqual(payload.get("selected_model"),selection.get("selected_model"))
                 self.assertEqual(payload["images"][0]["time"] == 0,direction=="after")
                 engine, _ = server.engine_body(payload)
                 self.assertEqual(engine["frames"],124)
@@ -216,7 +228,7 @@ class AssistantVideoRegeneration(ChatFixture):
                     self.assertEqual(engine["keyframes"][0]["frame"],engine["frames"]-4)
                 rejected = agent_chat.db.one("SELECT result FROM chat_calls WHERE run_id=? ORDER BY updated DESC LIMIT 1",rid)
                 self.assertIn("新消息会加入队列",json.loads(rejected["result"])["error"])
-            self.assertEqual(len(received),2)
+            self.assertEqual(len(received),len(cases))
             self.svc.model.side_effect = [call("video_regenerate",{"node_id":result["id"],"prompt":"更慢地靠站"}),answer()]
             await self.wait(await self.send("修改续拍", "local-extension-regenerate", [result["id"]]))
             final = self.load()["nodes"][-1]

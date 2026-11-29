@@ -42,6 +42,7 @@ function imageCanvasRequest(n, prompt, {grid=false,silent=false}={}) {
       images.push({ref:guide.ref,node_id:n.id,name:"白模构图"});
     }
     images[index].image_use="composition";
+    resolved += `\n按 @图${index+1} 的机位、透视和空间位置重建正式画面。用本镜描述的角色和道具替换对应的占位物，沿用角色与道具参考的外观。画面只出现本镜指定的人物和物体，移除白模方块与地面网格。`;
   }
   if(selected?.ref_limit && images.length>selected.ref_limit)
     return fail(OneShotI18n.t("此模型最多使用 {count} 张参考图",{count:selected.ref_limit}));

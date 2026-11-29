@@ -150,7 +150,8 @@ svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-widt
 .elabel { position: absolute; transform: translate(-50%, -50%); z-index: 4; padding: 2px 9px; border-radius: 9px; background: #1d1d21; border: 1px solid var(--line2);
   color: #cfcfd5; font-size: var(--fs-caption); white-space: nowrap; cursor: pointer; }
 .elabel:hover { border-color: #777; color: #fff; }
-.edge-inspector { display:flex; align-items:center; gap:7px; max-width:320px; padding:4px 6px 4px 9px; white-space:normal; overflow-wrap:anywhere; }
+.edge-inspector { display:flex; align-items:center; gap:7px; width:max-content; max-width:320px; padding:4px 6px 4px 9px; white-space:normal; }
+.edge-inspector > span { min-width:0; overflow-wrap:anywhere; }
 .edge-inspector button { flex:none; display:grid; place-items:center; width:26px; height:26px; border:1px solid var(--line2); border-radius:6px; background:var(--card-hi); color:var(--text); cursor:ns-resize; touch-action:none; }
 .edge-inspector button:hover { color:#fff; border-color:#777; }
 .edge-inspector button .i { width:14px; height:14px; }

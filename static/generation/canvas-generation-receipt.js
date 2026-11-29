@@ -29,6 +29,7 @@ function applyCanvasGenerationReceipt(n, result, snapshot) {
     ? captureGenerationRecord({...req,...extra},textInputs) : snapshot.generationRecord;
   n.job = {ids:result.ids,prompt,t0:Date.now(),st:{},memory_used:result.memory_used||[],generation_record,history,
     ...(groupRunId ? {group_run_id:groupRunId} : {}),...(batch ? {batch} : {})};
+  if (n.frame_follow?.status==="waiting") void cancelOutdatedFrame(n);
   save();
   render(n);
   showPanel();

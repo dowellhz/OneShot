@@ -6,6 +6,35 @@ function pausePreviewMedia(container) {
   $$("video,audio", container).forEach(player => { if (!player.paused) player.pause(); });
 }
 
+function isNativeFullscreenVideo(video=document.fullscreenElement || document.webkitFullscreenElement || document.activeElement) {
+  return video?.tagName === "VIDEO" && (video === document.fullscreenElement ||
+    video === document.webkitFullscreenElement || video.webkitDisplayingFullscreen === true);
+}
+
+function mediaPlaybackState(player) {
+  const {currentTime,muted,volume,playbackRate,paused,ended} = player;
+  return {currentTime,muted,volume,playbackRate,paused:paused || ended};
+}
+
+function applyMediaPlayback(player,state) {
+  const src = player.getAttribute("src");
+  const seek = () => {
+    if (player.isConnected && player.getAttribute("src")===src && Number.isFinite(state.currentTime))
+      player.currentTime = Number.isFinite(player.duration) ? Math.min(state.currentTime,player.duration) : state.currentTime;
+  };
+  Object.assign(player,{muted:state.muted,volume:state.volume,playbackRate:state.playbackRate});
+  if (player.readyState>=1) seek();
+  else player.addEventListener("loadedmetadata",seek,{once:true});
+  if (state.paused) {
+    if (!player.paused) player.pause();
+  } else player.play()?.catch(()=>{ /* The browser may require interaction with the video controls. */ });
+}
+
+function openCanvasMediaPreview(n) {
+  const inline = n.type==="video" && els.get(n.id)?.querySelector("video.m");
+  lightbox(curV(n),n,{inline});
+}
+
 function lightDockAssistant(show) {
   const dialog = $("#light"), pane = $("#agentChat"), notice = $("#toast");
   if (show) {
@@ -27,23 +56,30 @@ function closeLightbox() {
   if (!lightState) return;
   const overlay = $(".light-view",dialog);
   overlay._disposeRegion?.();
-  const {focus} = lightState;
+  overlay._disposeVideoPlayback?.();
+  const {focus,inline,playback} = lightState;
+  const player = $(".light-stage video",overlay);
+  const handoff = inline?.isConnected && player?.getAttribute("src")===inline.getAttribute("src") &&
+    (player.readyState>=1 ? mediaPlaybackState(player) : playback);
   lightState = null;
   pausePreviewMedia(overlay);
+  if (document.fullscreenElement===overlay) document.exitFullscreen()?.catch(()=>{});
   if (dialog.close) dialog.close(); else dialog.removeAttribute("open");
   lightDockAssistant(false);
   dialog.classList.remove("on");
   overlay.remove();
+  if (handoff) applyMediaPlayback(inline,handoff);
   if (focus?.isConnected) focus.focus({preventScroll:true});
 }
 
-function lightbox(version, source, {at,end,box}={}) {
+function lightbox(version, source, {at,end,box,inline}={}) {
   if (!version?.url) return;
   closeLightbox();
   const gallery = source ? byPosition(B.nodes.filter(n =>
     ["image","video","audio"].includes(n.type) && (n === source || !ctFolded(n.id)) &&
     curV(n)?.url).map(n => n.id)).map(n => n.id) : [];
-  lightState = {gallery, nodeId:source?.id, focus:document.activeElement};
+  const playback = inline?.getAttribute?.("src")===version.url ? mediaPlaybackState(inline) : null;
+  lightState = {gallery, nodeId:source?.id, focus:document.activeElement,inline:playback?inline:null,playback};
   const dialog = $("#light"), overlay = document.createElement("div");
   overlay.className = "light-view";
   dialog.append(overlay);
@@ -111,6 +147,11 @@ function lightNavigate(offset) {
 
 function renderLightbox(version, source, comparing = false, reviewBox = null, overview = false) {
   const dialog = $("#light"), overlay = $(".light-view",dialog);
+  overlay._disposeVideoPlayback?.();
+  dialog.classList.toggle("light-video", !overview && (source?.type || cmMediaType(version.ref))==="video");
+  const player = $(".light-stage video",overlay);
+  const canvasUrl = lightState.inline?.getAttribute("src");
+  if (player?.readyState>=1 && player.getAttribute("src")===canvasUrl) lightState.playback=mediaPlaybackState(player);
   overlay._disposeRegion?.();
   overlay._disposeRegion=null;
   const previousFocus = document.activeElement?.getAttributeNames().find(name => name.startsWith("data-light-"));
@@ -142,7 +183,7 @@ function renderLightbox(version, source, comparing = false, reviewBox = null, ov
   const editLabel = type === "image" ? (index === source?.cur ? "编辑图片" : "切到此版本并编辑") :
     type === "video" ? "剪辑视频" : "转写音频";
   const media = (v, label) => type === "audio" ? audioPreviewMarkup(v,true) : type === "image" ? `<img src="${esc(v.url)}" alt="${esc(label)}">` :
-    `<${type} src="${esc(v.url)}" aria-label="${esc(label)}" controls ${type === "video" ? "autoplay playsinline" : ""}></${type}>`;
+    `<video src="${esc(v.url)}" aria-label="${esc(label)}" controls controlslist="nofullscreen" playsinline ${lightState.playback&&lightState.inline?.getAttribute("src")===v.url?"":"autoplay"}></video>`;
   function tile({v,i}) {
     const generationModel = versionGenerationModel(v,type)?.label;
     const thumb = type === "image" ? `<img src="${esc(v.url)}" alt="" loading="lazy">` :
@@ -203,6 +244,7 @@ function renderLightbox(version, source, comparing = false, reviewBox = null, ov
       ${choices.length > 1 ? OneShotI18n.html`<select data-light-version aria-label="预览版本">${choices.map(({v,i}) =>
         OneShotI18n.html`<option value="${i}" ${i === index ? "selected" : ""}>版本 ${i + 1}${i === source.cur ? " · 当前" : ""}${v.label ? " · " + esc(v.label) : ""}</option>`).join("")}</select>` : ""}
       ${choices.length > 1 ? OneShotI18n.markup('<button type="button" data-light-overview aria-pressed="false">所有版本</button>') : ""}
+      ${type==="video" ? lightVideoPlaybackControls() : ""}
       ${imageCompare || videoCompareAvailable ? `<button type="button" data-light-compare>${comparing ? "结束对比" : "对比版本"}</button>` : ""}
       ${draftCompareAvailable ? '<button type="button" data-light-compare-draft>对比样片与定稿</button>' : ""}
       ${editable && type==="video" && version.draft_expires ? '<button type="button" data-light-draft-final>从此样片生成定稿</button>' : ""}
@@ -226,6 +268,9 @@ function renderLightbox(version, source, comparing = false, reviewBox = null, ov
     if (control) control[control.tagName === "SELECT" ? "onchange" : "onclick"] = action;
   };
   if(type==="audio"&&!overview)bindAudioPreview(overlay,version);
+  if(type==="video"&&!overview)bindLightVideoPlayback(overlay);
+  if(type==="video"&&!overview&&lightState.playback&&version.url===canvasUrl)
+    applyMediaPlayback($(".light-stage video",overlay),lightState.playback);
   function currentSource(at) {
     const current = source && node(source.id);
     const expected = choices.find(entry => entry.i === at)?.v;

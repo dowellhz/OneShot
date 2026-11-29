@@ -76,7 +76,7 @@ function editVideoTimeline(n, version = curV(n)) {
   const spec = saved?.clips?.length ? vtClone(saved) : {...newSpec([]),clips:[filmClipForVersion(n,version)]};
   return showFilm(spec, null, key, target);
 }
-function showFilm(spec, n = null, key = filmDraftKey(spec, n), target = null, story = null) {
+function showFilm(spec, n = null, key = filmDraftKey(spec, n), target = null, story = null, projectDraft = null) {
   if (target && !node(target.id)?.versions.some(v => v.ref === target.ref)) return toast("剪辑草稿对应的视频版本已移除");
   closeStoryDraftPicker();
   closeStorySlowdown();
@@ -86,9 +86,9 @@ function showFilm(spec, n = null, key = filmDraftKey(spec, n), target = null, st
   if (FILM) { saveFilmDraft(); syncFilmAudio(FILM); FILM.tracks?.waveformObserver?.disconnect(); }
   playAll = false;
   let saved;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+  try { saved = projectDraft || JSON.parse(localStorage.getItem(key)); } catch {}
   const playlistBase = n?.data.playlist ? JSON.stringify(n.data.film) : undefined;
-  if (playlistBase && (saved?.playlistBase !== playlistBase || !canvasCanEdit())) saved = null;
+  if (!projectDraft && playlistBase && (saved?.playlistBase !== playlistBase || !canvasCanEdit())) saved = null;
   if (saved?.spec?.clips?.length || playlistBase && Array.isArray(saved?.spec?.clips)) {
     spec = spec.story_script ? {...saved.spec,story_script:spec.story_script} : saved.spec;
     refreshStoryClipPlans(spec,story);
@@ -96,7 +96,7 @@ function showFilm(spec, n = null, key = filmDraftKey(spec, n), target = null, st
   const sel = Math.max(0, Math.min(spec.clips.length - 1, saved?.sel || 0));
   FILM = {n:saved?.node ? node(saved.node) || n : n, target, spec, sel, key, board:boardId, story,
     storySource:story?.scope[0] || saved?.storySource,attempt:saved?.attempt,
-    canvasAttempt:saved?.canvasAttempt,downloadExport:saved?.downloadExport,playlistBase};
+    canvasAttempt:saved?.canvasAttempt,downloadExport:saved?.downloadExport,playlistBase,projectRevision:saved?.projectRevision};
   $("#fmStoryReuse").hidden=!(story && canvasCanEdit() && !FILM.n && story.base===storyDraftSignature(spec) && earlierStoryDrafts(FILM).length);
   $("#fmHeading").textContent = playlistBase ? n.name : "成片编辑";
   $("#film").classList.toggle("playlist-review",!!playlistBase && !canvasCanEdit());
@@ -107,6 +107,7 @@ function showFilm(spec, n = null, key = filmDraftKey(spec, n), target = null, st
   $("#fmDownloadStatus").textContent = "";
   $("#fmGo").textContent = target ? "导出为新版本" : "导出成片";
   $("#fmGo").disabled = !canvasCanEdit();
+  $("#fmProjectSave").hidden = $("#fmProjectOpen").hidden = !canvasCanEdit();
   $("#film").classList.add("on");
   renderFilm(); selectClip(sel, saved?.offset || 0); renderFilmTrackEditor();
   if (voiceList) loadDubbingVoices();
@@ -298,6 +299,7 @@ function initFilm() {
     <button class="pill" id="fmDownloadMerged" type="button" hidden>下载合并 MP4</button>
     <button class="pill" id="fmExportCanvas" type="button" hidden>导出到新节点</button><span class="dim" id="fmDownloadStatus" role="status"></span>
     <button class="pill" id="fmAll" title="从头顺序播放片段与字幕">▶ 预览全片</button>
+    <button class="pill" id="fmProjectSave">保存到项目</button><button class="pill" id="fmProjectOpen">打开项目草稿</button>
     <button class="pill" id="fmClose">关闭</button><button class="pill" id="fmGo">导出成片</button></div>
   <div class="main">
     <div class="pv"><div id="film-output" class="scr"><video id="fmV" controls playsinline></video><img id="fmStill" alt="静态片段预览" hidden><audio id="fmOriginal" preload="metadata" hidden></audio><div id="fmCutawayLayer" class="fm-output-layer" aria-hidden="true" hidden></div><div id="fmSub"></div><div id="fmTitleLayer" class="fm-output-layer" aria-hidden="true"></div></div>
@@ -337,6 +339,8 @@ function initFilm() {
 <div class="menu" id="fmAdd"></div><div class="menu" id="playlistClipMenu" aria-label="片段操作"></div>
 <div id="qp"><div id="qpContext" class="h"></div><div id="qpJobs"></div><button type="button" data-enable-notifications hidden>开启完成通知</button></div>`);
   $("#fmClose").onclick = closeFilm;
+  $("#fmProjectSave").onclick = () => void saveProjectFilm();
+  $("#fmProjectOpen").onclick = () => void openProjectFilm();
   $("#fmTiming").onclick = () => { if (FILM) openFilmStoryTiming(FILM); };
   $("#fmTimingDialog [data-close]").onclick = () => closeFilmStoryTiming(true);
   $("#fmTimingDialog").oncancel = event=>{event.preventDefault();closeFilmStoryTiming(true);};

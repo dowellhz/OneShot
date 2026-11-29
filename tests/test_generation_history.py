@@ -5,9 +5,11 @@ import time
 import wave
 import zipfile
 from array import array
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from oneshot.assistant.chat_state import InternalRequest
 from oneshot.storage import db
+from oneshot.web.console_routes import task_list
 import server
 from oneshot import config
 from PIL import Image
@@ -15,6 +17,33 @@ from chat_fixture import ChatFixture
 
 
 class GenerationHistory(ChatFixture):
+    async def test_engine_start_updates_task_center_before_completion(self):
+        jid, engine_id = "ptest00000001", "etest00000001"
+        started = time.time() - 2
+        db.task_start(id=jid,user_id=7,capability="video",state="queued",provider_kind="local_h3")
+        job = server.JOBS[jid] = {"id":jid,"eid":engine_id,"out_ref":"output:h3studio/pending.mp4",
+                                 "kind":"video","state":"queued","created":started-3,"meta":{"uid":7}}
+        response = MagicMock()
+        response.__aenter__.return_value.raise_for_status = MagicMock()
+        response.__aenter__.return_value.json = AsyncMock(return_value={
+            engine_id:{"state":"running","phase":"decoding","started":started,"value":4,"max":4}})
+        http = MagicMock()
+        http.get.return_value = response
+        follower = asyncio.create_task(server.follow_engine({"http":http}))
+        try:
+            for _ in range(100):
+                if job["state"] == "running":
+                    break
+                await asyncio.sleep(.01)
+            reply = await task_list(InternalRequest(self.svc,{"id":7,"role":"member"},query={"state":"running"}))
+            self.assertEqual(reply.status,200)
+            task = next(item for item in json.loads(reply.body)["tasks"] if item["id"] == jid)
+            self.assertEqual((task["state"],task["started"]),("running",started))
+            self.assertEqual(job["phase"],"decoding")
+        finally:
+            follower.cancel()
+            await asyncio.gather(follower,return_exceptions=True)
+
     async def test_video_history_restores_effective_generation_details(self):
         ref = "output:h3studio/sample.mp4"
         meta = {"uid":7,"provider":"本地 H3","model":"h3-video","mode":"planned",

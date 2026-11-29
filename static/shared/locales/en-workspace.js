@@ -1,6 +1,10 @@
 "use strict";
 
 Object.assign(window.OneShotEnglish ||= Object.create(null), {
+  "放大播放": "Open large player",
+  "兼容播放": "Compatibility playback",
+  "浏览器全屏": "Browser full screen",
+  "浏览器未能进入全屏，仍可在此预览。": "Browser full screen is unavailable. You can still watch here.",
   "+点击": "+ click",
   "0.00 / 0.00 秒": "0.00 / 0.00 s",
   "135 mm 长焦": "135 mm telephoto",
@@ -24,6 +28,14 @@ Object.assign(window.OneShotEnglish ||= Object.create(null), {
   "中景": "Medium shot",
   "交给创作助手": "Send to assistant",
   "人声分离": "Vocal separation",
+  "合成视频音轨": "Mix video audio",
+  "查看视频音轨": "Read video audio tracks",
+  "编辑视频音轨": "Edit video audio tracks",
+  "查看媒体规格": "Inspect media",
+  "转写素材": "Transcribe media",
+  "保存转写": "Save transcript",
+  "裁剪素材": "Trim media",
+  "检测切镜点": "Detect shot cuts",
   "从一个想法开始": "Start with an idea",
   "任何时候：按住空格 + 拖动，或右键 / 中键拖动": "Hold Space and drag, or drag with the right or middle mouse button",
   "例如把窗外改成雨天，保留人物和镜头节奏": "For example, make it rain outside while keeping the cast and pacing",

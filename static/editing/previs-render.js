@@ -127,18 +127,20 @@ function pvPolygon(ctx, points, color, edge) {
   ctx.closePath();
   ctx.fillStyle=color;
   ctx.fill();
-  ctx.strokeStyle=edge;
-  ctx.stroke();
+  if (edge) {
+    ctx.strokeStyle=edge;
+    ctx.stroke();
+  }
 }
 
-function pvPaint(cameraCanvas,scene,tick,active) {
+function pvPaint(cameraCanvas,scene,tick,active,{composition=false}={}) {
   const {width,height}=cameraCanvas,ctx=cameraCanvas.getContext("2d");
-  ctx.fillStyle="#24262b";
+  ctx.fillStyle=composition?"#aaabb0":"#24262b";
   ctx.fillRect(0,0,width,height);
   const camera=pvSample(scene.camera,tick),toCamera=pvCamera(camera);
   const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
   const project=([x,y,z])=>[width/2+focal*x/z,height/2-focal*y/z];
-  for (let o=-16;o<=16;o++) for (const [from,to] of [[[o,0,-16],[o,0,16]],[[-16,0,o],[16,0,o]]]) {
+  for (let o=-16;!composition&&o<=16;o++) for (const [from,to] of [[[o,0,-16],[o,0,16]],[[-16,0,o],[16,0,o]]]) {
     let a=toCamera(from),b=toCamera(to);
     if (a[2]<PV_NEAR && b[2]<PV_NEAR) continue;
     if (a[2]<PV_NEAR) a=pvNearHit(a,b);
@@ -159,7 +161,7 @@ function pvPaint(cameraCanvas,scene,tick,active) {
   }
   faces.sort((a,b)=>b.depth-a.depth);
   for (const face of faces) {
-    pvPolygon(ctx,face.points,`rgb(${face.color.join(" ")})`,face.selected?"#a5b8db":"#555861");
+    pvPolygon(ctx,face.points,`rgb(${face.color.join(" ")})`,composition?null:face.selected?"#a5b8db":"#555861");
   }
 }
 

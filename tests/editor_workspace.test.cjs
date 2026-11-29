@@ -9,6 +9,7 @@ const filmMusic = require('./workspace/film-music.cjs');
 const wizardMedia = require('./workspace/wizard-media.cjs');
 const screenplayWorkbench = require('./workspace/screenplay-workbench.cjs');
 const wizardProduction = require('./workspace/wizard-production.cjs');
+const wizardPrevis = require('./workspace/wizard-previs.cjs');
 const wizardCharacterReference = require('./workspace/wizard-character-reference.cjs');
 const wizardSuppliedAssets = require('./workspace/wizard-supplied-assets.cjs');
 const generationModelSettings = require('./workspace/version-generation-settings.cjs');
@@ -18,6 +19,7 @@ const scenarios = [
  require('./workspace/workspace-navigation.cjs'),
  require('./workspace/node-arrangement.cjs'),
  require('./workspace/assistant-edits-and-recovery.cjs'),
+ require('./workspace/assistant-canvas-selection.cjs'),
  require('./workspace/memory-library.cjs'),
  require('./workspace/assistant-choices-and-archive.cjs'),
  require('./workspace/remake-review-and-localization.cjs'),
@@ -36,6 +38,7 @@ const scenarios = [
  filmMusic,
  require('./workspace/timeline-playlists-and-audio.cjs'),
  require('./workspace/film-multitrack.cjs'),
+ require('./workspace/production-quality-workflows.cjs'),
  require('./workspace/batch-layout-and-group-generation.cjs'),
  require('./workspace/shot-run-and-continuity.cjs'),
  require('./workspace/selection-batches-and-wizard-motion.cjs'),
@@ -57,11 +60,14 @@ const scenarios = [
  require('./workspace/video-quality.cjs'),
  require('./workspace/wizard-assets.cjs'),
  wizardMedia,
+ wizardPrevis,
  wizardProduction,
  screenplayWorkbench,
  wizardCharacterReference,
  wizardSuppliedAssets,
  imageReferenceRemoval,
+ require('./workspace/storyboard-frame-follow.cjs'),
+ require('./workspace/video-fullscreen-playback.cjs'),
 ];
 
 async function run() {
@@ -73,12 +79,14 @@ async function run() {
   await storyDubbing(workspace);
   await filmMusic(workspace);
   await wizardMedia(workspace);
+  await wizardPrevis(workspace);
   await wizardProduction(workspace);
   await screenplayWorkbench(workspace);
   await wizardCharacterReference(workspace);
   await wizardSuppliedAssets(workspace);
   await imageReferenceRemoval(workspace);
   await require('./workspace_localization.cjs')(workspace);
+  await require('./workspace/storyboard-frame-follow.cjs')(workspace);
   return;
  }
  const scenarioState = {};

@@ -2,6 +2,12 @@
 
 async function batchImages(n) {
   const board=B;
+  try {
+    if (!await prepareWizardPrevisFrames(n)) return;
+  } catch(error) {
+    if (B===board) toast(OneShotI18n.t(error.message));
+    return;
+  }
   const shots=madeShots(n);
   const todo = [...new Set(shots.flatMap(shotFrameIds))].map(node)
     .filter(m => m && !storyboardFrameReady(m) && !m.job && !prepping.has(m.id));

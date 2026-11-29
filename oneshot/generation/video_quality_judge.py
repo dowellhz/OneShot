@@ -108,7 +108,7 @@ async def verify_camera_continuity(report, brief, path):
     return report
 
 
-def assess_response(response, brief=""):
+def assess_response(response, brief="", *, timed=False):
     try:
         result = tools.parse_json(response)
     except (RuntimeError, ValueError) as error:
@@ -119,6 +119,7 @@ def assess_response(response, brief=""):
     statuses = {}
     observations = []
     requirements = {}
+    details = {}
     action_observation = ""
     camera_observation = ""
     visual_observation = ""
@@ -130,6 +131,11 @@ def assess_response(response, brief=""):
         statuses[key] = check["status"]
         observation = check["observation"].strip()[:96]
         observations.append(observation)
+        if timed:
+            at = check.get("at")
+            details[key] = {"observation":observation}
+            if type(at) in (int,float) and 0 <= at <= 90:
+                details[key]["at"] = at
         if key == "action" and statuses[key] != "pass":
             action_observation = observation
         if key == "camera" and statuses[key] == "fail":
@@ -148,7 +154,7 @@ def assess_response(response, brief=""):
         requirements["subjects"] = visual_requirement
     score = sum({"pass": 2, "unclear": 1, "fail": 0}[status] for status in statuses.values())
     return {"checks":statuses, "score":score, "passed":score == 2 * len(CRITERIA),
-            "evidence":" ".join(observations), **({"requirements":requirements} if requirements else {}),
+            "evidence":" ".join(observations), **({"details":details} if timed else {}), **({"requirements":requirements} if requirements else {}),
             **({"action_observation":action_observation} if action_observation else {}),
             **({"camera_observation":camera_observation} if camera_observation else {})}
 
@@ -209,14 +215,32 @@ def assessment_content(brief, images, path):
     return content
 
 
-async def evaluate(llm, brief, images, path):
+async def evaluate(llm, brief, images, path, *, timed=False, language="English"):
     content = await asyncio.to_thread(assessment_content, brief, images, path)
-    response = await llm.local_vision(_SYSTEM, content, max_tokens=500, temperature=0.1, response_schema=_ASSESSMENT_SCHEMA)
-    try:
-        report = assess_response(response,brief)
-    except ValueError:
-        retry = await llm.local_vision(_SYSTEM, content, max_tokens=500, temperature=0, response_schema=_ASSESSMENT_SCHEMA)
-        report = assess_response(retry,brief)
+    system, schema, tokens = _SYSTEM, _ASSESSMENT_SCHEMA, 500
+    if timed:
+        check = {**_CHECK_SCHEMA, "properties":{**_CHECK_SCHEMA["properties"], "at":{"type":"number"}},
+                 "required":[*_CHECK_SCHEMA["required"],"at"]}
+        schema = {**schema,"properties":{"checks":{**schema["properties"]["checks"],
+                  "properties":dict.fromkeys(CRITERIA,check)}}}
+        system += (f" Describe observations in {language}. Each check additionally requires an at field: the "
+                   "timestamp of a sampled frame with visible evidence, or -1 if no frame identifies the issue. "
+                   "For a no-subtitles or no-text requirement, fail only if readable or text-like glyphs are visible. An object, symbol or patch of color is not a subtitle.")
+        tokens = 800
+    for temperature in (0.1, 0):
+        response = await llm.local_vision(system,content,max_tokens=tokens,temperature=temperature,response_schema=schema)
+        try:
+            report = assess_response(response,brief,timed=timed)
+            break
+        except ValueError:
+            if temperature == 0:
+                raise
+    if timed:
+        sampled = [float(part["text"].split()[-2]) for part in content if
+                   part["type"]=="text" and part["text"].startswith("Draft frame at ")]
+        for detail in report["details"].values():
+            if "at" in detail and not any(abs(detail["at"]-seconds)<=.02 for seconds in sampled):
+                detail.pop("at")
     result = await verify_camera_continuity(report,brief,path)
     result.pop("camera_observation",None)
     result = await video_quality_motion.verify(llm,result,images,path)

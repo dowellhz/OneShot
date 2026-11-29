@@ -9,7 +9,7 @@ function initShotList() {
   panel.setAttribute("aria-labelledby","shotListTitle");
   panel.innerHTML = OneShotI18n.html`<header><h2 id="shotListTitle">镜头清单</h2><button class="pill" data-close>收起</button></header>
     <div class="sl-controls"><select data-source aria-label="镜头来源"></select><button class="pill" data-reload>刷新</button>
-    <button class="pill" data-add-shot hidden>新增镜头</button><button class="pill" data-sort-shots hidden aria-pressed="false">排序</button><button class="pill" data-run-range hidden>批量生成</button><button class="pill" data-film disabled>送入剪辑</button><button class="pill" data-draft>恢复剪辑</button></div>
+    <button class="pill" data-add-shot hidden>新增镜头</button><button class="pill" data-sort-shots hidden aria-pressed="false">排序</button><button class="pill" data-run-range hidden>批量生成</button><button class="pill" data-film disabled>送入剪辑</button><button class="pill" data-draft>恢复剪辑</button><button class="pill" data-project-film>打开项目草稿</button></div>
     <div class="sl-film-range" hidden><label>从<select data-film-from aria-label="剪辑起始镜头"></select></label>
       <label>到<select data-film-to aria-label="剪辑结束镜头"></select></label><span role="status" data-film-count></span></div>
     <output aria-live="polite"></output><ol></ol>`;
@@ -337,6 +337,7 @@ function initShotList() {
   $("[data-close]", panel).onclick = () => toggle(false);
   $("[data-reload]", panel).onclick = () => toggle(true);
   $("[data-draft]", panel).onclick = resumeFilmDraft;
+  $("[data-project-film]", panel).onclick = () => void openProjectFilm();
   run.onclick=()=>{const target=node(sourceSelect.value);if(target?.type==="script")openShotRangePicker(target,refresh);};
   add.onclick=()=>{
     const script=node(sourceSelect.value);

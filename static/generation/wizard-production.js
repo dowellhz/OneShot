@@ -2,16 +2,36 @@
 
 const activeWizardProductions = new WeakSet();
 
+async function flushWizardProgress(bid, current) {
+  for (let attempt=0; attempt<3 && current(); attempt++) {
+    await flushSave();
+    if (!current()) return false;
+    if (AC.pending.has(bid)) throw new Error(OneShotI18n.t("画布有同时修改的内容。处理保存冲突后可以继续。"));
+    if (!boardSaveRetry.hidden) throw new Error(boardSaveRetry.title || OneShotI18n.t("制作进度未保存，请检查连接后继续。"));
+    if (savePending?.id !== bid) return true;
+  }
+  if (!current()) return false;
+  throw new Error(OneShotI18n.t("画布仍在保存，稍后可以继续。"));
+}
+
 async function prepareWizardScreenplaySource() {
   const board = B, wizard = W;
   const t = OneShotI18n.t;
   const idea = (wizard.idea || "").trim() ||
     (wizard.media?.length ? t("使用上传的素材制作一个连贯的短片，尊重已指定的素材用途。") : "");
   if (!idea) { toast("先写一句你的想法"); return null; }
+  let previs;
+  try { previs = wizardPrevisPlan(wizard); }
+  catch(error) { toast(error.message); return null; }
   const media = await prepareWizardUploads();
   if (!media || B !== board || W !== wizard) return null;
+  if (previs) media.previs = previs;
   let script = wizScript();
-  if (!script) { script = addNode("script", 0, 0, {}, {name:"剧本"}); wizard.script = script.id; }
+  if (!script) {
+    const at = freeSpot(0,0,"script");
+    script = addNode("script",at.x,at.y,{}, {name:"剧本"});
+    wizard.script = script.id;
+  }
   if (script.data.made?.length) toast("新分镜生成后会展开为一组新镜头");
   Object.assign(script.data,{prompt:`${idea}\n风格：${wizard.style}`,nshots:"auto",shotlen:"auto",aspect:wizard.aspect,quality:wizard.quality});
   wizard.step = 1;
@@ -24,16 +44,13 @@ async function wizardPlanScript() {
   const prepared = await prepareWizardScreenplaySource();
   if (!prepared) return false;
   const {script,media} = prepared;
-  const t = OneShotI18n.t;
   delete wizard.screenplay;
   const run = wizard.production?.status === "running" ? wizard.production : null;
   const active = () => B === board && W === wizard && wizard.production === run && run.status === "running";
   const requestDraft = !run ? undefined : async payload => {
     run.draft ||= {...payload,script:script.id,key:filmExportKey()};
     wizSave();
-    await flushSave();
-    if (active() && (savePending?.id === payload.board || AC.pending.has(payload.board) || !boardSaveRetry.hidden))
-      throw new Error(t("制作进度未保存，请检查连接后继续。"));
+    if (!await flushWizardProgress(payload.board,active)) return;
     while (active()) {
       const receipt = await api("/api/wizard/screenplay",run.draft);
       if (!active()) return;
@@ -77,20 +94,42 @@ function renderWizardProduction(body) {
   if (!wizardProductionVisible()) return false;
   const running = run.status === "running", t = OneShotI18n.t;
   const script = wizScript();
-  const links = script ? scriptShotLinks(script) : [];
-  const done = links.filter(pair => storyboardVersionReady(node(pair?.vid))).length;
-  const message = run.message || t("当前阶段：{stage}", {stage:t(WSTEPS[W.step])});
-  body.innerHTML = OneShotI18n.html`<div class="wz6">
-    <h2>生成可编辑初稿</h2>
-    <p class="tip" role="status">${esc(message)}</p>
-    ${links.length ? `<p>${esc(t("已完成 {ready}/{total} 个视频镜头",{ready:done,total:links.length}))}</p>` : ""}
-    ${run.pending ? `<p>${esc(node(run.pending.id)?.name || "")} ${esc(jobText(node(run.pending.id)))}</p>` : ""}
-    <p class="est">${t(run.videoBatch?.assembly && run.videoBatch.started ? "服务器会继续生成镜头并合成初稿。重新打开向导可接回成片。" : run.videoBatch?.started ? "服务器会继续处理这一批镜头。重新打开向导可接回结果并合成。" : "已提交的生成任务会继续运行。关闭页面后，重新打开向导可继续制作。")}</p>
-    <div class="row">
-      ${running ? OneShotI18n.html`<button class="ghost" type="button" data-production-pause>暂停提交后续任务</button>` :
-        OneShotI18n.html`<button class="go" type="button" data-production-resume ${activeWizardProductions.has(run) ? "disabled" : ""}>${t(run.status === "uncertain" ? "确认后重试该步骤" : "继续制作")}</button>`}
-      ${!running && script?.data.shots?.length ? OneShotI18n.html`<button class="ghost" type="button" data-production-review>${t(run.stage === 2 ? "查看制作素材" : run.frameReview ? "查看关键帧" : "查看和编辑分镜")}</button>` : ""}
-    </div></div>`;
+  const message = run.message || t("当前阶段：{stage}", {stage:t(WSTEPS[run.stage ?? W.step])});
+  const progress = wizardProductionProgressMarkup(wizardProductionProgress(run,script));
+  const scrollTop = $(".wz-production-tasks",body)?.scrollTop || 0;
+  const focused = ["data-production-pause","data-production-resume","data-production-review"]
+    .find(attribute=>document.activeElement?.hasAttribute(attribute));
+  const recovery = run.videoBatch?.started
+    ? (run.videoBatch.assembly ? "服务器会继续生成镜头并合成初稿。重新打开向导可接回成片。"
+      : "服务器会继续处理这一批镜头。重新打开向导可接回结果并合成。")
+    : "已提交的生成任务会继续运行。关闭页面后，重新打开向导可继续制作。";
+  body.innerHTML = OneShotI18n.html`<div class="wz-production">
+    <section class="wz-production-card" aria-labelledby="wzProductionTitle">
+      <header>
+        <h2 id="wzProductionTitle">生成可编辑初稿</h2>
+        <p class="tip" role="status">${esc(message)}</p>
+      </header>
+      ${progress}
+      <footer>
+        <p class="est">${esc(t(recovery))}</p>
+        <div class="row">
+          ${!running && script?.data.shots?.length ? OneShotI18n.html`<button class="ghost" type="button" data-production-review>${t(run.stage === 2 ? "查看制作素材" : run.frameReview ? "查看关键帧" : "查看和编辑分镜")}</button>` : ""}
+          ${running ? OneShotI18n.html`<button class="ghost" type="button" data-production-pause>暂停提交后续任务</button>` :
+            OneShotI18n.html`<button class="go" type="button" data-production-resume ${activeWizardProductions.has(run) ? "disabled" : ""}>${t(run.status === "uncertain" ? "确认后重试该步骤" : "继续制作")}</button>`}
+        </div>
+      </footer>
+    </section>
+  </div>`;
+  const tasks = $(".wz-production-tasks",body);
+  if (tasks && scrollTop) tasks.scrollTop = scrollTop;
+  const steps = $("#wzSteps");
+  const currentStep = $(".on",steps);
+  if (currentStep && steps.scrollWidth > steps.clientWidth) {
+    const track = steps.getBoundingClientRect(), step = currentStep.getBoundingClientRect();
+    if (step.left < track.left) steps.scrollLeft += step.left-track.left;
+    else if (step.right > track.right) steps.scrollLeft += step.right-track.right;
+  }
+  if (focused) $(`[${focused}]`,body)?.focus({preventScroll:true});
   $("[data-production-pause]",body)?.addEventListener("click", () => void pauseWizardProduction(run));
   $("[data-production-resume]",body)?.addEventListener("click", () => void continueWizardProduction());
   $("[data-production-review]",body)?.addEventListener("click", () => {run.showEditor = true; goStep(run.stage === 2 ? 2 : run.frameReview ? 3 : 1);});
@@ -100,7 +139,9 @@ function renderWizardProduction(body) {
 async function startWizardProduction() {
   if (!canvasCanEdit() || W.production && W.production.status !== "done") return;
   if (!(W.idea || "").trim() && !W.media?.length) return toast("先写一句你的想法");
-  W.production = {stage:1,status:"running",previousScriptShot:wizScript()?.data.shots?.[0]?.id || null};
+  try { wizardPrevisPlan(W); }
+  catch(error) { return toast(error.message); }
+  W.production = {stage:1,status:"running",checkShots:W.shot_review!==false,previousScriptShot:wizScript()?.data.shots?.[0]?.id || null};
   await resumeWizardProduction();
 }
 
@@ -130,9 +171,7 @@ async function resumeWizardProduction() {
   const t = OneShotI18n.t;
   const persist = async () => {
     wizSave();
-    await flushSave();
-    if (active() && (savePending?.id === bid || AC.pending.has(bid) || !boardSaveRetry.hidden))
-      throw new Error(t("制作进度未保存，请检查连接后继续。"));
+    await flushWizardProgress(bid,active);
   };
   const unchanged = () => active() && (!run.reviewed || wizardProductionSignature(wizScript()) === run.reviewed);
   const advance = async stage => {
@@ -144,7 +183,7 @@ async function resumeWizardProduction() {
     return active();
   };
   const wait = async media => {
-    while (unchanged() && node(media.id) === media && (media.job || prepping.has(media.id))) await sleep(300);
+    while (unchanged() && node(media.id) === media && (media.job || prepping.has(media.id) || frameFollowerWorking(media))) await sleep(300);
     return unchanged() && node(media.id) === media;
   };
   const receive = async (media, pending, resend) => {
@@ -179,6 +218,11 @@ async function resumeWizardProduction() {
   };
   const submit = async (media, options) => {
     if (!unchanged() || node(media.id) !== media) return false;
+    if (media.frame_follow) {
+      if (!await wait(media)) return false;
+      if (storyboardFrameReady(media)) return true;
+      throw new Error(t(frameFollowMessage(media)));
+    }
     if (!media.job && !prepping.has(media.id)) {
       if (nodeLocked(media)) throw new Error(t("节点「{name}」已锁定。",{name:media.name}));
       const pending = {id:media.id,key:filmExportKey(),previous:curV(media)?.ref};
@@ -249,6 +293,8 @@ async function resumeWizardProduction() {
     if (run.stage === 3) {
       expandMissingScriptShots(script);
       await persist();
+      if (!unchanged() || !await prepareWizardPrevisFrames(script,unchanged)) return;
+      await persist();
       if (!unchanged()) return;
       const frames = [...new Set(scriptShotLinks(script).flatMap(pair => pair ? shotFrameIds(pair) : []))].map(node);
       for (const frame of frames) {
@@ -273,6 +319,7 @@ async function resumeWizardProduction() {
     if (run.stage === 4) {
       if (!await runWizardVideoBatch(run,script,{active:unchanged,persist,wait})) return;
       if (wizardMissingVideos(script).length) throw new Error(t("仍有镜头缺少视频。"));
+      if (run.checkShots && !await reviewWizardProductionShots(run,{active:unchanged,persist})) return;
       if (!await advance(5)) return;
     }
     let film = wizardFilm(script);

@@ -17,7 +17,7 @@ from oneshot.web.media import media_references, require_media
 
 
 logger = logging.getLogger(__name__)
-TERMINAL = {"done", "error", "uncertain"}
+TERMINAL = {"done", "error", "uncertain", "superseded"}
 
 
 class BatchRequest(dict):
@@ -171,6 +171,38 @@ def set_step(step, state, *, result=None, error=None):
            step["batch_id"], step["position"])
 
 
+def outdated_frame_inputs(board, node_id, payload):
+    nodes = {node.get("id"): node for node in board.get("nodes", [])}
+    if nodes.get(node_id, {}).get("frame_follow"):
+        return True
+    following = {edge.get("from") for edge in board.get("edges", []) if edge.get("to") == node_id and not edge.get("ref")}
+    images = payload.get("images")
+    for image in images if isinstance(images, list) else []:
+        if not isinstance(image, dict) or image.get("role") != "frame":
+            continue
+        source_id = image.get("node_id")
+        if not isinstance(source_id, str) or source_id not in following:
+            continue
+        source = nodes.get(source_id, {})
+        versions, index = source.get("versions", []), source.get("cur", -1)
+        if (source.get("job") or source.get("frame_follow") or not isinstance(versions, list)
+                or type(index) is not int or not 0 <= index < len(versions)):
+            return True
+        if versions[index].get("ref") != image.get("ref"):
+            return True
+    return False
+
+
+async def supersede_outdated_step(app, batch, step, user, result=None):
+    board = authorized_board(user, batch["board_id"])
+    if not outdated_frame_inputs(board, step["node_id"], json.loads(step["payload"])):
+        return False
+    if result and result.get("ids"):
+        await jobs.cancel(BatchRequest(app, user, payload={"ids": result["ids"]}))
+    set_step(step, "superseded")
+    return True
+
+
 async def submit_step(app, batch, step, user):
     payload = json.loads(step["payload"])
     require_media(user, media_references(payload))
@@ -213,9 +245,13 @@ async def follow_step(app, batch, step, user, result):
     ids = result["ids"]
     req = BatchRequest(app, user, query={"ids": ",".join(ids)})
     while is_running(batch["id"]):
+        if await supersede_outdated_step(app, batch, step, user, result):
+            return
         response = await jobs.jobs(req)
         states = json.loads(response.body)
         if all(states.get(jid, {}).get("state") in ("done", "error") for jid in ids):
+            if await supersede_outdated_step(app, batch, step, user, result):
+                return
             outputs = [item["ref"] for jid in ids for item in states[jid].get("outputs") or [] if item.get("ref")]
             if outputs:
                 set_step(step, "done", result={**result, "selected_ref": outputs[-1]})
@@ -237,8 +273,11 @@ async def run(app, batch_id):
         try:
             if not user:
                 raise web.HTTPForbidden()
-            authorized_board(user, batch["board_id"])
-            result = json.loads(step["result"]) if step["result"] else await submit_step(app, batch, step, user)
+            result = json.loads(step["result"]) if step["result"] else None
+            if await supersede_outdated_step(app, batch, step, user, result):
+                continue
+            if result is None:
+                result = await submit_step(app, batch, step, user)
             if result:
                 await follow_step(app, batch, step, user, result)
         except web.HTTPForbidden:
@@ -251,10 +290,15 @@ async def run(app, batch_id):
         try:
             user = db.one("SELECT id,role FROM users WHERE id=? AND disabled=0", batch["user_id"])
             if user:
-                authorized_board(user, batch["board_id"])
-                refs = {step["node_id"]: json.loads(step["result"]).get("selected_ref")
-                        for step in entries(batch_id) if step["state"] == "done"}
-                await wizard_batch_film.assemble(app, batch, user, refs, lambda: is_running(batch_id))
+                steps = entries(batch_id)
+                for step in steps:
+                    if step["state"] == "done":
+                        await supersede_outdated_step(app, batch, step, user)
+                steps = entries(batch_id)
+                if not any(step["state"] == "superseded" for step in steps):
+                    refs = {step["node_id"]: json.loads(step["result"]).get("selected_ref")
+                            for step in steps if step["state"] == "done"}
+                    await wizard_batch_film.assemble(app, batch, user, refs, lambda: is_running(batch_id))
         except web.HTTPForbidden:
             pass
         except Exception:

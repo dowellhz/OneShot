@@ -11,7 +11,7 @@ from oneshot.editing import audio_edit_routes
 from oneshot.editing import audio_routes
 from oneshot.editing import audio_stem_routes
 from oneshot.editing import image_routes
-from oneshot.editing import timeline_routes
+from oneshot.editing import project_timeline, timeline_routes
 from oneshot.editing import transcription_routes
 from oneshot.editing import video_routes
 from oneshot.generation import jobs as generation_jobs
@@ -24,7 +24,7 @@ from oneshot.generation import remote_jobs
 from oneshot.generation import requests as generation_requests
 from oneshot.generation import submissions as generation_submissions
 from oneshot.generation import wizard_batches
-from oneshot.generation import wizard_frame_review
+from oneshot.generation import wizard_frame_review, wizard_shot_review
 from oneshot.generation import wizard_script
 from oneshot.memory import legacy_routes
 from oneshot.providers import routes as provider_routes
@@ -118,6 +118,7 @@ routes = [
     web.route("GET", "/api/generate/receipt", generation_submissions.status),
     web.route("POST", "/api/wizard/video-batches", wizard_batches.start),
     web.route("POST", "/api/wizard/frame-review", wizard_frame_review.review),
+    web.route("POST", "/api/wizard/shot-review", wizard_shot_review.review),
     web.route("POST", "/api/wizard/screenplay", wizard_script.draft),
     web.route("GET", "/api/wizard/video-batches/{batch_id}", wizard_batches.status),
     web.route("PUT", "/api/wizard/video-batches/{batch_id}", wizard_batches.set_paused),
@@ -159,6 +160,8 @@ routes = [
     web.route("GET", "/api/library", legacy_routes.library),
     web.route("POST", "/api/library", legacy_routes.library_put),
     web.route("DELETE", "/api/library/{aid}", legacy_routes.library_del),
+    web.route("GET", "/api/film-draft/{bid}", project_timeline.endpoint),
+    web.route("PUT", "/api/film-draft/{bid}", project_timeline.endpoint),
     web.route("POST", "/api/render/check", timeline_routes.render_check),
     web.route("POST", "/api/render", timeline_routes.render_film),
     web.route("POST", "/api/broll/draft", timeline_routes.draft_broll),

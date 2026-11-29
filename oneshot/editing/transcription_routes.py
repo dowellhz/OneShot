@@ -105,6 +105,22 @@ async def audio_transcript(req):
     return web.json_response({"text":text,"captions":captions or [],"start":start,"end":end})
 
 
+async def inspect_speech(req, root, clip, *, audio_only):
+    try:
+        wav, start, end = await asyncio.to_thread(film.transcription_wav, root, clip, audio_only=audio_only)
+    except SilentTrackError:
+        return {"text":"","captions":[],"silent":True,"timed":True}
+    configured = providers.routes("asr")
+    if not configured:
+        raise ValueError("请在控制台配置语音转写服务")
+    cues = await timed_transcript(req, configured, wav, start, end)
+    text = "\n".join(cue["text"] for cue in cues) if cues is not None else (
+        await plain_transcript(req, configured, wav, ".wav", "audio/wav"))
+    if text is None:
+        raise ValueError("语音转写服务暂时不可用，请稍后重试")
+    return {"text":text,"captions":cues or [],"silent":False,"timed":cues is not None,"start":start,"end":end}
+
+
 async def video_captions(req):
     raw = await req.json()
     if not isinstance(raw, dict) or not isinstance(raw.get("ref"), str):

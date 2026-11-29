@@ -1,0 +1,11 @@
+#wiz .wz-shot-review { display:grid; gap:7px; justify-items:start; padding:0 10px 10px; color:var(--dim); font-size:var(--fs-caption); }
+#wiz .wz-shot-review p { margin:0; }
+#wiz .wz-shot-review ul { margin:0; padding-inline-start:18px; }
+#wiz .wz-shot-review label { display:grid; gap:4px; width:100%; }
+#wiz .wz-shot-review [data-review-time] { padding:0 5px; color:var(--text); }
+#wiz .wz-shot-review details { width:100%; }
+#wiz .wz-shot-review summary { cursor:pointer; color:var(--text); }
+#wiz .wz-shot-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:7px; }
+#wiz .wz-shot-compare figure { min-width:0; margin:0; }
+#wiz .wz-shot-compare figcaption { margin-bottom:4px; }
+#wiz .wz-shot-compare video { width:100%; max-height:200px; border-radius:8px; background:var(--bg); }

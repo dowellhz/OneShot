@@ -3,6 +3,7 @@
 // ================================================================= node DOM
 function build(n) {
   const el = document.createElement("div");
+  el._canvasNode = n;
   el.className = "node " + n.type; el.dataset.id = n.id;
   el.innerHTML = OneShotI18n.html`<div class="lbl">${ico(n.type)}<span class="nm"></span><span class="meta"></span><span class="node-pins" hidden></span><span class="node-lock" title="已锁定位置和删除" aria-label="已锁定位置和删除" hidden>${ico("lock")}</span><span class="gr" title="按住拖动">${ico("grip")}</span></div>
     <div class="card"><div class="grip" title="按住拖动">${ico("grip")}</div><div class="body"></div><div class="gen"><div class="pct"></div><div class="bar"><i></i></div><div class="s"></div></div><div class="errbox"></div></div>
@@ -11,8 +12,14 @@ function build(n) {
   wire(n, el); render(n);
 }
 function rebuild() {
-  els.forEach(e => e.remove()); els.clear();
-  B.nodes.forEach(build); drawEdges(); updateEmpty(); placeOverlays();
+  const existing = new Set(B.nodes);
+  els.forEach((el,id) => {
+    const n = el._canvasNode, video = $("video.m",el);
+    if (existing.has(n) && video && video.getAttribute("src")===curV(n)?.url && isNativeFullscreenVideo(video)) return;
+    el.remove(); els.delete(id);
+  });
+  B.nodes.forEach(n => els.has(n.id) ? render(n) : build(n));
+  drawEdges(); updateEmpty(); placeOverlays();
   renderNodePinBar();
   acRenderNodeActivity();
   if (filmPlaylistPicker) paintFilmPlaylistPicker();
@@ -75,11 +82,15 @@ function render(n) {
     body.innerHTML = OneShotI18n.html`<div class="ph">${ico("stack")}<button class="pill" type="button" data-open-playlist>打开播放列表</button></div>`;
     $("[data-open-playlist]",body).onclick = event => { event.stopPropagation(); openFilm(n); };
   } else if (v) {
-    body.innerHTML = n.type === "image" ? `<img class="m" src="${v.url}" draggable="false">` : `<video class="m" src="${v.url}" controls playsinline preload="metadata"></video>`;
+    if (n.type === "image") body.innerHTML = `<img class="m" src="${esc(v.url)}" draggable="false">`;
+    else if ($("video.m",body)?.getAttribute("src")!==v.url)
+      body.innerHTML = OneShotI18n.html`<video class="m" src="${esc(v.url)}" controls controlslist="nofullscreen" playsinline preload="metadata"></video>
+        <button type="button" class="node-video-expand" data-node-video-expand aria-label="放大播放" title="放大播放">${ico("full")}</button>`;
     meta = `${v.w}×${v.h}` + (v.seconds ? ` · ${v.seconds.toFixed(1)}s` : "") + (n.versions.length > 1 ? ` · ${n.cur + 1}/${n.versions.length}` : "");
     const model = versionGenerationModel(v,n.type)?.label;
     const status = v.draft_final?.resolution ? `${String(v.draft_final.resolution).toUpperCase()} 定稿` : v.draft_expires ? "480p 样片" : "";
     const badge = status || model || (n.type==="video" ? v.mode : "");
+    $(".badge",body)?.remove();
     if (badge) body.insertAdjacentHTML("beforeend", `<span class="badge" title="${esc(model || badge)}">${esc(badge)}</span>`);
   } else {
     const tr = OneShotI18n.t;
@@ -123,8 +134,9 @@ function wire(n, el) {
   // drag the node (card or label); click selects
   const startDrag = e => {
     if (e.button !== 0 || spaceDown || canvasPointerActive || e.isPrimary === false ||
-        e.target.closest(".plus, [contenteditable=true], [data-open-playlist], [data-node-start], [data-node-prompt], .node-document a, .node-document button")) return;
+        e.target.closest(".plus, [contenteditable=true], [data-open-playlist], [data-node-start], [data-node-prompt], [data-node-video-expand], .node-document a, .node-document button")) return;
     const vid = e.target.closest("video");
+    if (vid && isNativeFullscreenVideo(vid)) { e.stopPropagation(); return; }
     if (!canvasCanEdit()) { selectOnly(n.id); return; }
     const fromTitle = e.currentTarget.classList.contains("lbl");
     const moveSelection = tool === "select" && sel.size > 1 && sel.has(n.id) && !e.shiftKey;
@@ -194,6 +206,11 @@ function wire(n, el) {
   };
   // a drag that started on a video must not also toggle play/pause
   el.addEventListener("click", ev => { if (el._dragged) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  el.addEventListener("click", event => {
+    if (!event.target.closest("[data-node-video-expand]")) return;
+    event.stopPropagation();
+    openCanvasMediaPreview(n);
+  });
   $(".card", el).addEventListener("pointerdown", startDrag);
   $(".lbl", el).addEventListener("pointerdown", startDrag);
   $(".card", el).addEventListener("dblclick", e => {
@@ -204,7 +221,9 @@ function wire(n, el) {
     if (n.data.previs && !e.target.closest("video")) { e.stopPropagation(); openPrevis(n); return; }
     const v = curV(n);
     if (!v || !["image","video","audio"].includes(n.type) || e.target.closest("audio")) return;
-    e.stopPropagation(); lightbox(v,n);
+    e.stopPropagation();
+    const video = e.target.closest("video");
+    if (!video || !isNativeFullscreenVideo(video)) openCanvasMediaPreview(n);
   });
   // rename
   const nm = $(".nm", el);
@@ -284,7 +303,7 @@ function nodeAction(n, a) {
   const v = curV(n);
   if (a === "prev" || a === "next") { switchVersion(n, (n.cur + (a === "next" ? 1 : -1) + n.versions.length) % n.versions.length); }
   else if (a === "dl") { const x = document.createElement("a"); x.href = v.url; x.download = v.ref.split("/").pop(); x.click(); }
-  else if (a === "full") lightbox(v,n);
+  else if (a === "full") openCanvasMediaPreview(n);
   else if (a === "compare-video") openVideoCompare(n);
   else if (a === "compare-draft") openDraftComparison(n);
   else if (a === "broll") openBroll(n);

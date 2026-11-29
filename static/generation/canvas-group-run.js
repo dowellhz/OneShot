@@ -320,6 +320,17 @@ async function executeCanvasGroupStep(run,step,byId,current) {
     return;
   }
   const membership=canvasRunScope(run);
+  if (n && (n.frame_follow || step.follow_retake)) {
+    step.status="running";
+    preserveCanvasGroupRun(run);renderCanvasGroupRun();
+    while(current() && !run.stop && node(n.id)===n && (n.job||frameFollowerWorking(n))) await sleep(250);
+    if (current() && !run.stop && node(n.id)===n && storyboardFrameReady(n)) {
+      groupRunSetResult(step,{refs:[curV(n).ref],errors:[]});
+    } else {
+      step.status="error";step.error=frameFollowMessage(n);
+    }
+    return;
+  }
   if(!n || !membership?.nodes.includes(step.id) || n.job || prepping.has(n.id) || groupRunRecipe(n,step.deps)!==step.recipe) {
     step.status="skipped";step.error="节点或输入已修改，或正在生成";
     return;
@@ -353,7 +364,7 @@ async function executeCanvasGroupStep(run,step,byId,current) {
       if(run.stop||!current())throw new Error("已停止提交");
     }
     await generate(n,{batchLayout:"tabs",groupRunId:run.id,assetReviewKey:step.assetReviewKey});
-    while(current() && node(n.id)===n && n.job)await sleep(250);
+    while(current() && node(n.id)===n && (n.job||frameFollowerWorking(n)))await sleep(250);
     const result=receipt.result;
     if(!current() && result){
       run.stop=true;

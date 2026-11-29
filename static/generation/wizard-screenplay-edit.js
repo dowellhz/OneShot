@@ -80,6 +80,7 @@ function updateScreenplayDraft(state, draft) {
   state.revision++;
   delete state.suggestion;
   delete state.audit;
+  delete state.storyboardPreview;
   delete state.error;
 }
 

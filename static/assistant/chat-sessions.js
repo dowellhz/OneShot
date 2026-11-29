@@ -61,6 +61,7 @@ function acResetSession(id){
  csClose();csChoose(null);cmClose();
  AC.epoch++;AC.session=id;AC.cursor=0;AC.events=[];AC.runs=[];AC.queue=[];AC.documents=[];AC.documentUpload=null;AC.inputs=[];AC.refs=null;AC.selection=null;AC.reviews=[];AC.calls.clear();AC.replaying=true;
  AC.referencePins.clear();
+ acResetCanvasReferences();
  AC.modelSelection={};
  AC.executionScope="full";
  $("#acMessages").replaceChildren();$("#acInput").value="";

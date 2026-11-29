@@ -22,8 +22,32 @@ function acCheckReviews(reviews) {
  }
  return "";
 }
+let acCanvasReferenceSelection = null, acCanvasReferenceFollow = null;
+
+function acResetCanvasReferences(){
+ acCanvasReferenceSelection={board:boardId,key:JSON.stringify([...sel].sort())};
+ acCanvasReferenceFollow=null;
+}
+
+function acSyncCanvasReferences(){
+ const ids=[...sel], key=JSON.stringify(ids.slice().sort());
+ if(acCanvasReferenceSelection?.board!==boardId){
+  acResetCanvasReferences();
+ }else if(acCanvasReferenceSelection.key!==key){
+  acCanvasReferenceSelection={board:boardId,key};
+  acCanvasReferenceFollow=AC.board===boardId&&AC.refs ? {draft:AC.refs,ids} : null;
+ }
+ acRenderRefs();
+}
+
+function acCanvasReferenceIds(){
+ if(AC.refs===null)return [...sel];
+ if(acCanvasReferenceFollow?.draft===AC.refs)return [...new Set([...AC.refs,...acCanvasReferenceFollow.ids])];
+ return AC.refs.slice();
+}
+
 function acRefs(){
- const refs=(AC.refs===null?[...sel]:AC.refs).map(node).filter(Boolean);
+ const refs=acCanvasReferenceIds().map(node).filter(Boolean);
  const targets=AC.board===boardId?AC.reviews.map(acReviewTarget).filter(Boolean):[];
  return [...new Set([...targets,...refs])];
 }
@@ -74,11 +98,14 @@ function acRenderRefs(){
   };
  }
  $$("[data-remove]",box).forEach(b=>b.onclick=()=>{
-  AC.refs=acRefs().map(n=>n.id).filter(id=>id!==b.dataset.remove);
-  AC.referencePins.delete(b.dataset.remove);
-  if(AC.emptyMediaNode===b.dataset.remove)AC.emptyMediaNode=null;
-  if(AC.selection?.node_id===b.dataset.remove)AC.selection=null;
-  AC.reviews=AC.reviews.filter(r=>acReviewTarget(r)?.id!==b.dataset.remove);
+  const removed=b.dataset.remove;
+  const selected=AC.refs===null?[...sel]:acCanvasReferenceFollow?.draft===AC.refs?acCanvasReferenceFollow.ids:[];
+  AC.refs=(AC.refs??[]).filter(id=>id!==removed);
+  acCanvasReferenceFollow={draft:AC.refs,ids:selected.filter(id=>id!==removed)};
+  AC.referencePins.delete(removed);
+  if(AC.emptyMediaNode===removed)AC.emptyMediaNode=null;
+  if(AC.selection?.node_id===removed)AC.selection=null;
+  AC.reviews=AC.reviews.filter(r=>acReviewTarget(r)?.id!==removed);
   acRenderRefs();acRenderState();
  });
  const remove=$("[data-remove-selection]",box);

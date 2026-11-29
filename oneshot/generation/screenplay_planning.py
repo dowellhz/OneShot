@@ -134,7 +134,7 @@ def evaluate(draft, shots, response):
     for event in results:
         if mixed.intersection(event["shots"]) and "order" not in event["issues"]:
             event["issues"].append("order")
-    if not results or any(event["issues"] for event in results):
+    if not results or any(set(event["issues"]) - {"duplicate"} for event in results):
         return {"ok":False,"events":results}
     groups, scene = [], min(set.union(*owners))
     for assigned in owners:
@@ -146,7 +146,7 @@ def evaluate(draft, shots, response):
             workbench.verify_storyboard_dialogue({"beats":[item]},[shot for shot,owner in zip(shots,groups) if owner==number])
         except ValueError:
             return {"ok":False,"events":results,"issue":"对白没有保留在定稿指定的场次"}
-    return {"ok":True,"events":results,"shot_scenes":groups}
+    return {"ok":not any(event["issues"] for event in results),"events":results,"shot_scenes":groups}
 
 
 async def audit(llm, draft, shots, parse_json):
@@ -166,6 +166,7 @@ async def audit(llm, draft, shots, parse_json):
 
 async def compile_checked(build, llm, draft, parse_json):
     feedback = None
+    best = None
     for _ in range(3):
         try:
             result = await build(feedback)
@@ -176,10 +177,17 @@ async def compile_checked(build, llm, draft, parse_json):
             feedback = {"ok":False,"events":[],"issue":str(cause)[:260]}
             continue
         report = await audit(llm,draft,result["shots"],parse_json)
-        if report["ok"]:
-            shots = [{**shot,"script_scene":scene} for shot,scene in zip(result["shots"],report["shot_scenes"])]
-            return {**result,"shots":shots,"screenplay_audit":report}
+        if "shot_scenes" in report:
+            shots = [{**shot,"script_scene":scene} for shot,scene in zip(result["shots"],report["shot_scenes"],strict=True)]
+            if report["ok"]:
+                return {**result,"shots":shots,"screenplay_audit":report}
+            repeats = sum("duplicate" in event["issues"] for event in report["events"])
+            if best is None or repeats < best[0]:
+                best = repeats, {**result,"shots":shots}, report
         feedback = report
+    if best is not None:
+        _, preview, report = best
+        return {"screenplay_audit":report,"storyboard_preview":preview}
     return {"screenplay_audit":feedback}
 
 

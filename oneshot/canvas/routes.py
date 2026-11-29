@@ -293,6 +293,7 @@ async def delete_board(req):
     if f.exists():
         f.rename(f.with_suffix(".deleted"))
         db.run("DELETE FROM canvas_comments WHERE board_id=?", f.stem)
+        db.run("DELETE FROM film_project_drafts WHERE board_id=?", f.stem)
         db.run("DELETE FROM canvas_snapshots WHERE board_id=?", f.stem)
         db.run("DELETE FROM shared_canvas_items WHERE board_id=?",f.stem)
         showcase_routes.delete_showcase_entries(f.stem)

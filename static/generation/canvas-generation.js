@@ -155,7 +155,7 @@ function storyboardFrameReady(n) {
 }
 function storyboardVersionReady(n) {
   const version=curV(n);
-  return !!version&&!n.data.storyboard_stale_refs?.includes(version.ref);
+  return !!version&&!n.frame_follow&&!n.data.storyboard_stale_refs?.includes(version.ref);
 }
 
 function previsCompositionHasRoom(n, guide, refs) {
@@ -167,15 +167,16 @@ function canBranchGeneration(n) {
     !!curV(n) && !n.job && !prepping.has(n.id) && !previsComposition(n)?.enabled;
 }
 
-async function generate(n, {batchLayout=canvasBatchLayout(),groupRunId,imageGrid=false,assetReviewKey,branch=false,reviewedImage=false,submission,snapshotOnly=false}={}) {
+async function generate(n, {batchLayout=canvasBatchLayout(),groupRunId,imageGrid=false,assetReviewKey,branch=false,reviewedImage=false,submission,snapshotOnly=false,shotRepair,frameFollowAuto=false}={}) {
   if (branch && !canBranchGeneration(n)) return;
   if (n.type === "audio") return generateAudio(n,{groupRunId});
   if (n.data.previs) return openPrevis(n);
   if (n.type === "script") return planStoryboard(n);
+  const grid = imageGrid && n.type==="image";
+  if (!frameFollowMaySubmit(n,{branch,grid,snapshotOnly,automated:frameFollowAuto||!!groupRunId||!!submission||reviewedImage})) return;
   if (n.job) return toast("这个节点仍有生成任务，请等待完成或取消");
   if (prepping.has(n.id)) return toast("这个节点正在准备提交，请稍等");
   if (draftFinalEdge(n)) return openVideoDraftFinal(n);
-  const grid = imageGrid && n.type==="image";
   const d = n.data, prompt = grid ? GRID9_PROMPT : fullPrompt(n); delete n.agent_error; showErr(n, "");
   const hasEditPlan=n.type==="video" && (d.camera_plan || d.object_edit) && videoInputs(n)[0]?.edge.segment_edit;
   if (!hasEditPlan && (usesFields(n) ? !fieldsFilled(n) : !prompt)) { toast(usesFields(n) ? "至少填写场景、动作或对话中的一项" : OneShotI18n.t("先写提示词，或连入一个文本节点")); if (!usesFields(n)) $("#prompt").focus(); return; }
@@ -188,6 +189,12 @@ async function generate(n, {batchLayout=canvasBatchLayout(),groupRunId,imageGrid
   else {
     req = videoReq(n, prompt); if (!req) return;
     applyVideoMemory(n,req);
+    if (shotRepair !== undefined) {
+      const correction = shotRepair.slice(0,900);
+      req.count = 1;
+      if (correction && req.fields) req.fields.action = [req.fields.action,correction].filter(Boolean).join("\n");
+      else if (correction) req.prompt = [req.prompt,correction].filter(Boolean).join("\n");
+    }
   }
   if (branch) req.count=1;
   req.label = n.name;
@@ -216,6 +223,7 @@ async function generate(n, {batchLayout=canvasBatchLayout(),groupRunId,imageGrid
   if (!snapshotOnly) rememberVideoVersion(n);
   const sourceBoard=B;
   prepping.add(n.id); showPrep(n, true);
+  prepareFrameFollow(n,{branch,grid,snapshotOnly,automated:frameFollowAuto,groupRunId});
   try {
     if (req.previs_guide || req.audio_refs || req.video_refs) {
       await flushSave();
@@ -237,7 +245,7 @@ async function generate(n, {batchLayout=canvasBatchLayout(),groupRunId,imageGrid
     const result = submission ? await sendCanvasGenerationSubmission(n.id,submission.key,payload) : await api("/api/generate",payload);
     if (B===sourceBoard && node(n.id)===n) applyCanvasGenerationReceipt(n,result,snapshot);
   } catch (e) { if(B===sourceBoard&&node(n.id)===n)showErr(n, e.message); }
-  finally { prepping.delete(n.id); if(B===sourceBoard&&node(n.id)===n)showPrep(n, false); }
+  finally { prepping.delete(n.id); if(B===sourceBoard&&node(n.id)===n){ finishFrameFollowSubmission(n,snapshotOnly||branch||grid); showPrep(n, false); } }
 }
 function inheritedVideoAssets(n) {
   const assets = curV(n)?.memory_used, ignored = n.data.ignored_memory_ids;
@@ -349,6 +357,7 @@ async function cancel(n) { if (n.job) try { await api("/api/cancel", { ids: n.jo
 function renderJob(n) {
   const el = els.get(n.id); if (!el || n.type === "text") return;
   const g = $(".gen", el);
+  if (n.frame_follow?.status==="waiting") { g.classList.add("on"); $(".pct",g).textContent=OneShotI18n.t(frameFollowMessage(n)); $(".s",g).textContent=""; $(".bar i",g).style.width="0"; return; }
   if (!n.job) { g.classList.toggle("on", toolBusy.has(n.id)); return; }
   g.classList.add("on");
   const sts = n.job.ids.map(i => n.job.st?.[i]).filter(Boolean);
@@ -435,6 +444,7 @@ async function poll() {
         n.job.st = st;
         const sts = n.job.ids.map(i => st[i]).filter(Boolean);
         if (!(sts.length === n.job.ids.length && sts.every(s => s.state === "done" || s.state === "error"))) { renderJob(n); continue; }
+        if (n.job.follow_discard && !finishFrameFollowJob(n,n.job,false)) continue;
         if (n.job.agent_call) { await acReconcileCanvasJob(n,sts); continue; }
         const errs = sts.filter(s => s.state === "error").map(s => s.error);
         const actualSource = n.job.source || (n.data.film ? "film" : "gen");
@@ -456,6 +466,7 @@ async function poll() {
         }
         const batch=n.job.batch;
         n.job = null;
+        finishFrameFollowJob(n,job,!!versions.length);
         if (finalizing) delete n.draft_finalize_attempt;
         if (versions.length && !placeCanvasBatch(n,versions,batch)) {
           n.versions.push(...versions);

@@ -176,6 +176,19 @@ class SceneCoverage(IsolatedAsyncioTestCase):
         self.assertEqual(out["shots"],self.shots)
         self.assertFalse(build.await_args.args[0]["ok"])
 
+    async def test_duplicate_actions_leave_an_editable_candidate_after_retries(self):
+        self.shots[1]["action"].append("狗交还绿球")
+        duplicate = self.mapping["events"][-1]
+        duplicate["locations"].append({"shot":2,"action":3,"quote":"狗交还绿球"})
+        build = AsyncMock(return_value={"title":"取球","shots":self.shots})
+        llm = AsyncMock()
+        llm.chat.return_value = json.dumps(self.mapping,ensure_ascii=False)
+        result = await screenplay_planning.compile_checked(build,llm,self.draft,tools.parse_json)
+        self.assertEqual(build.await_count,3)
+        self.assertNotIn("shots",result)
+        self.assertFalse(result["screenplay_audit"]["ok"])
+        self.assertEqual(result["storyboard_preview"]["shots"],self.shots)
+
     async def test_outline_keeps_user_duration_and_requires_events(self):
         llm = AsyncMock()
         raw = {"goal":"捡球","events":["抛球","叼球"],"ending":"把球送回手中","fixed":["只有一只狗"],"seconds":60}

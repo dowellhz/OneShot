@@ -38,15 +38,20 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
     const entries = [];
     for (const {vid} of pairs) {
       if (!active()) return false;
+      if (!storyboardVersionReady(vid) && !vid.job && !vid.frame_follow) setWizardVideoQuality(vid,W.takes);
+      if (!vid.frame_follow && queueBehindStoryboardInputs(vid,storyboardFrameEdges(B))) await persist();
+      if (vid.frame_follow) {
+        if (!await wait(vid)) return false;
+        if (!storyboardVersionReady(vid)) throw new Error(t(frameFollowMessage(vid)));
+      }
       if (storyboardVersionReady(vid) || vid.job || prepping.has(vid.id)) continue;
       if (nodeLocked(vid)) throw new Error(t("节点「{name}」已锁定。",{name:vid.name}));
-      setWizardVideoQuality(vid,W.takes);
       const snapshot = await generate(vid,{batchLayout:"tabs",snapshotOnly:true});
       if (!snapshot) throw new Error(canvasGenerationError(vid) || t("未生成「{name}」。",{name:vid.name}));
       entries.push({node:vid.id,key:filmExportKey(),snapshot,previous:curV(vid)?.ref});
     }
     const queued = new Set(entries.map(entry=>entry.node));
-    const assembly = pairs.length === script.data.shots.length && pairs.every(({vid})=>queued.has(vid.id)||storyboardVersionReady(vid))
+    const assembly = !run.checkShots && pairs.length === script.data.shots.length && pairs.every(({vid})=>queued.has(vid.id)||storyboardVersionReady(vid))
       ? pairs.map(({vid})=>({node:vid.id,ref:queued.has(vid.id)?null:curV(vid).ref})) : null;
     if ((entries.length || assembly) && active()) {
       batch = run.videoBatch = {id:filmExportKey(),entries,...(assembly?{assembly,filmNode:newCanvasNodeId()}:{})};
@@ -72,10 +77,11 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
 
     const snapshots = new Map(batch.entries.map(entry=>[entry.node,entry]));
     while (active()) {
+      wizardBatchProgress.set(run,new Map(status.entries.map(receipt=>[receipt.node,receipt])));
       let attached = false;
       for (const receipt of status.entries) {
         const entry = snapshots.get(receipt.node), media = node(receipt.node);
-        if (!entry || !media || entry.attached || !receipt.result || media.job || curV(media)?.ref !== entry.previous) continue;
+        if (!entry || !media || receipt.state==="superseded" || entry.attached || !receipt.result || media.job || curV(media)?.ref !== entry.previous) continue;
         rememberVideoVersion(media);
         applyCanvasGenerationReceipt(media,receipt.result,entry.snapshot);
         entry.attached = attached = true;
@@ -100,7 +106,7 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
       wizardProductionStatus(run,"uncertain",uncertain.error || t("提交状态未记录。先检查任务中心，再确认重试。"));
       return false;
     }
-    const failure = status.entries.find(entry=>!storyboardVersionReady(node(entry.node)));
+    const failure = status.entries.find(entry=>entry.state!=="superseded"&&!storyboardVersionReady(node(entry.node)));
     if (!failure && status.film?.state === "done" && batch.filmNode) {
       const film = adoptWizardBatchFilm(batch,status.film);
       await persist();
@@ -111,6 +117,8 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
     if (!failure && status.film?.state === "error") run.stage = W.step = 5;
     await persist();
     if (failure) throw new Error(failure.error || t("仍有镜头缺少视频。"));
+    if (status.entries.some(entry=>entry.state==="superseded"&&!storyboardVersionReady(node(entry.node))))
+      return runWizardVideoBatch(run,script,{active,persist,wait});
     if (status.film?.state === "error") throw new Error(status.film.error || t("成片尚未生成。"));
     return active();
   }

@@ -2,14 +2,18 @@
 
 module.exports = async function wizardProduction({assert, equal, evaluate, englishSmoke}) {
   const result = await evaluate(`(async () => {
-    const saved = {W,wiz:B.wiz,api,generate,exportFilm,poll}, before = snap();
+    const saved = {W,wiz:B.wiz,api,generate,exportFilm,poll,pvFramePng,ewUpload}, before = snap();
     const submitted = [], openingRef = "input:h3studio/production-opening.png";
     try {
       const source = addNode("image",0,0);
       source.versions = [{ref:openingRef,url:"/media?ref="+encodeURIComponent(openingRef),w:1280,h:720}];
       source.cur = 0;
-      W = B.wiz = {step:0,idea:"",style:"写实电影",dur:15,aspect:"16:9",quality:"std",takes:1,
-        media:[{kind:"image",use:"first",node:source.id,ref:openingRef}]};
+      const blocking = addNode("video",0,0,{previs:pvInitialScene()},{name:"Deck blocking"});
+      const blockingRef = "input:h3studio/production-guide.png";
+      pvFramePng = async () => "guide";
+      ewUpload = async () => ({ref:blockingRef});
+      W = B.wiz = {step:0,idea:"",style:"写实电影",dur:15,aspect:"16:9",quality:"std",takes:1,shot_review:false,
+        media:[{kind:"image",use:"first",node:source.id,ref:openingRef}],previs_enabled:true,previs_node:blocking.id};
       $("#wiz").classList.add("on");
       renderWiz();
       const labels = [$("[data-go=script]").textContent,$("[data-go=produce]").textContent];
@@ -60,6 +64,7 @@ module.exports = async function wizardProduction({assert, equal, evaluate, engli
         if (snapshotOnly) return snapshot;
         submitted.push(n.id);
         if (n.type === "image" && n === shotPairs().at(-1)?.img) {
+          if (curV(n)?.ref!==blockingRef || storyboardFrameReady(n)) throw new Error("Blocking draft must precede production image generation");
           missingImage = n;
           savedKey = submission.key;
           pinnedRequest = JSON.stringify(req);
@@ -86,6 +91,9 @@ module.exports = async function wizardProduction({assert, equal, evaluate, engli
       await startWizardProduction();
       const firstPause = W.production.status, submissionsBeforeReview = submitted.length;
       if (firstPause !== "paused") throw new Error(W.production.message || firstPause);
+      const card = $(".wz-production-card");
+      const panel = [card.querySelector("h2").textContent,card.querySelector("footer button[data-production-resume]").textContent.trim(),
+        card.querySelector("header [role=status]").textContent.length > 0];
       $("[data-production-review]").click();
       const warned = $("[data-i='1'] [role=status]").textContent;
       const actions = $("[data-i='1'] [data-f=action]");
@@ -103,20 +111,27 @@ module.exports = async function wizardProduction({assert, equal, evaluate, engli
       const savedBatch = W.production.status === "error" && W.production.videoBatch?.id;
       W = B.wiz = structuredClone(B.wiz);
       await continueWizardProduction();
+      const rows = wizardProductionProgress({stage:4},wizScript());
+      const assets = wizardProductionProgress({stage:2},wizScript());
+      const demo = {id:"demo",job:{ids:["id"],st:{id:{state:"running",max:10,value:4}}}};
+      const live = wizardProductionItem("Red straw",demo,false);
+      const progress = [OneShotI18n.t(rows.label),rows.finished,rows.items.map(item=>item.state),assets.items.length,live.state,live.percent];
       const film = wizardFilm(wizScript());
-      return {labels,firstPause,submissionsBeforeReview,warned,warningCleared,unclear,planned,final:W.production.status,submitted,recoveredPrompt,retries,
+      return {labels,panel,progress,firstPause,submissionsBeforeReview,warned,warningCleared,unclear,planned,final:W.production.status,submitted,recoveredPrompt,retries,
         opening:picturesAfterFirstRun[0][1],images:picturesAfterFirstRun.map(([id])=>id),videoIds,
         film:film?.data.film.clips.map(clip=>clip.node),queued:queuedBatch?.entries.map(item=>item.node),
         sameBatch:!!savedBatch && batchSubmissions.length === 2 && batchSubmissions[0] === batchSubmissions[1]};
     } finally {
       if (FILM) closeFilm();
-      ({W,api,generate,exportFilm,poll} = saved);
+      ({W,api,generate,exportFilm,poll,pvFramePng,ewUpload} = saved);
       restore(before);
       B.wiz = saved.wiz;
       closeWizard();
     }
   })()`);
   equal(result.labels, englishSmoke ? ["Review the storyboard first","Generate a rough cut"] : ["先看分镜","直接生成初稿"]);
+  equal(result.panel, englishSmoke ? ["Generate an editable rough cut","Continue production",true] : ["生成可编辑初稿","继续制作",true]);
+  equal(result.progress,[englishSmoke?"Video shot progress":"视频镜头进度",2,["ready","ready"],0,"running",40]);
   equal([result.firstPause,result.submissionsBeforeReview,result.unclear,result.planned,result.final],["paused",0,"error",1,"done"]);
   assert.match(result.warned, englishSmoke ? /repeats the same actions/ : /同一组动作/);
   assert.equal(result.warningCleared,true);

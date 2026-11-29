@@ -2,7 +2,7 @@
 
 module.exports = async function screenplayWorkbench({equal,evaluate,englishSmoke}) {
   const result = await evaluate(`(async()=>{
-    const before=snap(), saved={W,wiz:B.wiz,api};
+    const before=snap(), saved={W,wiz:B.wiz,api,flushSave};
     const calls=[];
     const draft={intent:"<should stay text>",fixed:["The label is handwritten."],beats:[
       {setup:"Gallery closes",action:"Jonah waits",result:"Door opens",evidence:"Door ajar",dialogue:["Jonah: Yes."]},
@@ -35,9 +35,11 @@ module.exports = async function screenplayWorkbench({equal,evaluate,englishSmoke
         if (body.manuscript.beats[0].dialogue[0]!=="Jonah: Yes." || body.manuscript.fixed[0]!==draft.fixed[0])
           throw new Error("Approved content changed outside the scene");
         if (++builds===1) return {state:"done",result:{screenplay_audit:{ok:false,events:[
-          {scene:2,text:"Reveal the name",shots:[1],issues:["premature"]},
+          {id:0,scene:2,text:"Reveal the name",shots:[1],issues:["duplicate"]},
+        ]},storyboard_preview:{title:"Review take",style:"Realism",shots:[
+          {duration:5,action:["Jonah waits"],dialogue:["Jonah: Yes."],keyframe:"A closed door",scene:"Gallery"},
         ]}}};
-        return {state:"done",result:{screenplay_audit:{ok:true,events:[]},title:"The Gallery",style:"Realism",shots:[
+        return {state:"done",result:{screenplay_audit:{ok:true,events:[{id:1,scene:1,text:"Door opens",shots:[1],issues:[]}]},title:"The Gallery",style:"Realism",shots:[
           {duration:5,action:["Jonah waits"],dialogue:["Jonah: Yes."],keyframe:"A closed door",scene:"Gallery"},
         ]}};
       };
@@ -49,9 +51,17 @@ module.exports = async function screenplayWorkbench({equal,evaluate,englishSmoke
       while (activeScreenplays.has(wizardScreenplay())) await sleep(10);
       W=B.wiz=structuredClone(W);
       renderWiz();
-      const canResume=!!$("[data-screenplay=resume]");
+      const alert=$(".wz-screenplay-task [role=alert]");
+      const canResume=!!$(".wz-screenplay-task [data-screenplay=resume]") && alert?.textContent.includes("Response disconnected");
       offline=false;
+      let savePasses=0;
+      flushSave=async keepalive=>{
+        await saved.flushSave(keepalive);
+        if (++savePasses===1) save();
+      };
       await wizardScreenplayRequest(wizardScreenplay(),wizardScreenplay().pending.operation);
+      flushSave=saved.flushSave;
+      const drainedSaves=savePasses>=2;
       const reviewVisible=$(".wz-screenplay-notes q").textContent;
       const safeHtml=$(".wz-screenplay").textContent.includes("<should stay text>");
       const gated=maxStep()===1 && !wizScript().data.shots?.length && !$("#wzSteps [data-s='2']:not([disabled])");
@@ -78,18 +88,25 @@ module.exports = async function screenplayWorkbench({equal,evaluate,englishSmoke
       const approveLabel=$("[data-screenplay=compile]").textContent;
       await wizardScreenplayRequest(wizardScreenplay(),"compile");
       const blocked=!!wizardScreenplay() && !wizScript().data.shots?.length && $("[data-screenplay-audit][open]").textContent.includes("Reveal the name");
+      const previewAvailable=!!$("[data-screenplay=open-preview]") && $("[data-screenplay=compile]").textContent===(${englishSmoke}?"Regenerate storyboard":"重新拆分镜");
+      const rejectedAuditSavable=!Object.hasOwn(wizardScreenplay().audit.events[0],"id");
+      $("[data-screenplay=open-preview]").click();
+      const previewOpened=wizScript().data.title==="Review take" && !!$("[data-goto='2']") && !wizardScreenplay();
+      $("[data-screenplay-reopen]").click();
+      await wizardScreenplayRequest(wizardScreenplay(),"review");
       await wizardScreenplayRequest(wizardScreenplay(),"compile");
+      const approvedAuditSavable=!Object.hasOwn(wizScript().data.screenplay_audit.events[0],"id");
       const approved=wizScript().data.approved_screenplay;
       const savedShots=wizScript().data.shots.length, approvedVisible=!!$(".wz-screenplay-approved");
       $("[data-screenplay-reopen]").click();
       const reopened=!!wizardScreenplay()?.versions.length;
-      return {label,outlineLabel,canResume,reviewVisible,safeHtml,gated,oldStillVisible,reviewInvalidated,approveLabel,
-        savedManual,savedLocks,compared,blocked,reopened,
+      return {label,outlineLabel,canResume,drainedSaves,reviewVisible,safeHtml,gated,oldStillVisible,reviewInvalidated,approveLabel,
+        savedManual,savedLocks,compared,blocked,reopened,rejectedAuditSavable,approvedAuditSavable,previewAvailable,previewOpened,
         firstUntouched:JSON.stringify(approved.beats[0])===JSON.stringify(draft.beats[0]),
         fixedUntouched:JSON.stringify(approved.fixed)===JSON.stringify(draft.fixed),
         savedShots,changed:approved.beats[1].action,approvedVisible,calls:calls.join(",")};
     } finally {
-      api=saved.api; $("#wiz").classList.remove("on");
+      api=saved.api; flushSave=saved.flushSave; $("#wiz").classList.remove("on");
       restore(before); W=saved.W; B.wiz=saved.wiz;
     }
   })()`);
@@ -97,10 +114,13 @@ module.exports = async function screenplayWorkbench({equal,evaluate,englishSmoke
   equal(result.outlineLabel,englishSmoke?"Approve outline and write →":"确认大纲并写剧本 →");
   equal(result.approveLabel,englishSmoke?"Approve and storyboard →":"确认定稿并拆分镜 →");
   equal(result.canResume,true);
+  equal(result.drainedSaves,true,"workbench waits for saves queued during the first write");
   equal(result.reviewVisible,"The name appears");
-  for (const key of ["safeHtml","gated","oldStillVisible","reviewInvalidated","firstUntouched","fixedUntouched","approvedVisible","savedManual","savedLocks","compared","blocked","reopened"])
+  for (const key of ["safeHtml","gated","oldStillVisible","reviewInvalidated","firstUntouched","fixedUntouched","approvedVisible","savedManual","savedLocks","compared","blocked","reopened","rejectedAuditSavable","approvedAuditSavable"])
     equal(result[key],true,key);
   equal(result.changed,"She turns it to show the back of the paper.");
   equal(result.savedShots,1);
-  equal(result.calls,"outline,write,write,review,revise,review,compile,compile");
+  equal(result.previewAvailable,true);
+  equal(result.previewOpened,true);
+  equal(result.calls,"outline,write,write,review,revise,review,compile,review,compile");
 };

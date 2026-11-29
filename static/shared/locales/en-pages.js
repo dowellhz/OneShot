@@ -1,6 +1,13 @@
 "use strict";
 
 Object.assign(window.OneShotEnglish ||= Object.create(null), {
+  "保存到项目": "Save to project",
+  "打开项目草稿": "Open project draft",
+  "剪辑草稿已保存到项目": "Editing draft saved to the project",
+  "已打开项目剪辑草稿": "Project editing draft opened",
+  "项目里还没有已保存的剪辑草稿": "This project has no saved editing draft",
+  "剪辑草稿的来源节点已移除": "The draft's source node was removed",
+  "项目剪辑草稿已更新，请先打开已保存的草稿": "The project draft has changed. Open the saved draft before saving again.",
   "多轨时间线": "Multitrack timeline",
   "移除片段": "Remove clip",
   "片段": "Clip",

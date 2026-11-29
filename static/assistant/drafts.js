@@ -1,7 +1,7 @@
 "use strict";
 
 function acComposerDraft(){
- return {text:$("#acInput").value,refs:AC.refs?.slice()??null,pins:[...AC.referencePins],
+ return {text:$("#acInput").value,refs:AC.refs===null?null:acCanvasReferenceIds(),pins:[...AC.referencePins],
   emptyMediaNode:AC.emptyMediaNode,
   selection:AC.selection,reviews:AC.reviews.slice(),placement:AC.placement,skill:AC.skill,documents:AC.documents.slice(),
   modelChoice:AC.modelSelection.choice,thinkingLevel:AC.modelSelection.level,executionScope:AC.executionScope};

@@ -5,6 +5,8 @@ import copy
 import math
 import re
 
+from aiohttp import web
+
 from oneshot.assistant.video_canvas_results import connect_inputs, node_data
 from oneshot.assistant.video_media_tools import capture_video_frame
 from oneshot.assistant.video_reference_inputs import reference_slot
@@ -83,6 +85,11 @@ async def local_extension_inputs(s, run, user, cid, args, source, frames):
                      and (not args.get("provider") or args["provider"] == p["id"])), None)
     if not provider:
         raise ValueError("本地接点续拍需要启用本地 H3 视频服务")
+    if args.get("selected_model"):
+        try:
+            s.host.requested_generation_route({**args,"provider":provider["id"]},"video")
+        except web.HTTPBadRequest as error:
+            raise ValueError("所选模型已不可用，请重新选择模型") from error
     s.check_generation_budget(run,"video",1)
     s.validate_external_task(run)
     for frame in frames:

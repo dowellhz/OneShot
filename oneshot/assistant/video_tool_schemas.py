@@ -1,6 +1,7 @@
 """Video tools and argument schemas exposed to the assistant."""
 from __future__ import annotations
 
+from oneshot.assistant import video_audio_tools
 from oneshot.editing import broll
 from oneshot.editing import camera_plan
 from oneshot.editing import image_camera
@@ -19,7 +20,8 @@ from oneshot.memory import creative_memory
 
 NAMES = {"video_models", "video_generate", "video_regenerate", "video_extend", "video_edit_segment", "video_object_settings", "video_capture_frame", "video_remake_status", "video_remake_analyze", "video_remake_plan",
          "video_draft_status", "video_draft_finalize", "video_titles_get", "video_titles_edit",
-         "video_cutaways_get", "video_cutaways_edit", "video_broll_generate", "video_export_gif",
+         "video_cutaways_get", "video_cutaways_edit", "video_audio_add", "video_audio_get", "video_audio_edit",
+         "video_broll_generate", "video_export_gif",
          "video_remake_split_long", "video_remake_map", "video_remake_locate", "video_remake_preview", "video_remake_generate",
          "video_remake_review", "video_remake_export", "video_previs_get", "video_previs_save", "video_previs_render",
          "video_previs_camera_motion", "video_previs_object_motion", "video_previs_storyboard_plan"}
@@ -41,6 +43,7 @@ def register(tool, prop, node, prompt):
                "seed": prop("integer", minimum=-1, maximum=2**48), "provider": prop("string", maxLength=100), "name": node}
     guide = prop("object", properties={"node_id":node, "version":prop("integer", minimum=1, maximum=5000)},
                  required=["node_id"], additionalProperties=False)
+    video_audio_tools.register(tool,prop,guide)
     clips = prop("array", items=prop("object", properties={**guide["properties"],
                  "start":prop("number", minimum=0), "end":prop("number", minimum=0)},
                  required=["node_id"], additionalProperties=False), maxItems=10)
