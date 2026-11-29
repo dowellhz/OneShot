@@ -1,6 +1,23 @@
 "use strict";
 
 Object.assign(window.OneShotEnglish ||= Object.create(null), {
+  "更新此帧构图": "Update this frame’s composition",
+  "正在更新此帧构图…": "Updating this frame’s composition…",
+  "已更新原节点的白模构图": "Updated the blockout composition on the original node",
+  "旧版本未保存帧时间，请在时间轴上定位后更新此帧": "This older version has no saved frame time. Locate the pose on the timeline before updating the frame.",
+  "白模或关键帧已变化，请重新打开后再更新": "The blockout or keyframe has changed. Reopen it before updating.",
+  "已停止接收结果，第三方服务可能仍在处理并计费": "OneShot stopped accepting results. The provider may still process and charge for this task.",
+  "第三方服务已确认取消": "The provider confirmed cancellation",
+  "正在确认取消": "Confirming cancellation",
+  "白模视图": "Blockout view",
+  "找不到这个版本对应的白模场景": "The blockout scene for this version could not be found",
+  "请先解锁白模节点": "Unlock the blockout node first",
+  "机位预览": "Camera view",
+  "俯视摆位": "Top-down layout",
+  "自由视图": "Free view",
+  "白模场景预览": "Blockout scene",
+  "实时机位预览": "Live camera preview",
+  "拖动人物、道具或机位，在当前时间点调整摆位。": "Drag actors, props, or the camera to adjust their placement at the current time.",
   "任务": "Tasks",
   "你自己": "You",
   "保存": "Save",

@@ -206,6 +206,40 @@ async def finalize_video_draft(req):
 
 
 REMOTE_SEM: dict = {}
+REMOTE_CANCEL_UNCONFIRMED = "已停止接收结果，第三方服务可能仍在处理并计费"
+
+
+def cancellation_message(job):
+    if job["state"] != "running" or job.get("out_ref"):
+        return "已取消"
+    row = db.one("SELECT provider_kind FROM tasks WHERE id=?", job["id"])
+    kind = (row or {}).get("provider_kind") or ""
+    group = providers.CATALOG.get(kind,{}).get("group")
+    return REMOTE_CANCEL_UNCONFIRMED if group and group!="local" else "已取消"
+
+
+async def confirm_cancellation(app, job):
+    try:
+        await confirm_provider_cancellation(app, job)
+    finally:
+        job.pop("cancel_pending", None)
+
+
+async def confirm_provider_cancellation(app, job):
+    row = db.one("SELECT provider_id,provider_kind,request FROM tasks WHERE id=?", job["id"])
+    if not row or row["provider_kind"] != "ark":
+        return
+    receipt = media_history.task_settings(row["request"]).get("remote_video")
+    provider = providers.get(row["provider_id"])
+    if not isinstance(receipt, dict) or not provider or provider["kind"] != "ark":
+        return
+    try:
+        confirmed = await remote.cancel_queued_video(app["http"], provider, receipt)
+    except (remote.ProviderError, asyncio.TimeoutError, AttributeError, TypeError):
+        return
+    if confirmed:
+        job["error"] = "第三方服务已确认取消"
+        db.task_update(job["id"], error=job["error"])
 
 
 def start_remote(app, *args, **kwargs):

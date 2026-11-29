@@ -37,6 +37,13 @@ module.exports = async function nodeArrangement(workspace) {
   pointer("pointerup",120,100);
   window.promptAfterTitle=$("#pp").classList.contains("on");
   selectOnly("n2");
+  pointer("pointerdown",120,130,{target:cards[0]});
+  window.promptOnPress=$("#pp").classList.contains("on");
+  pointer("pointerup",120,130);
+  window.promptOnRelease=$("#pp").classList.contains("on");
+  cards[0].click();
+  window.promptAfterClick=[...sel,$("#pp").classList.contains("on")];
+  selectOnly("n2");
   pointer("pointerdown",90,90,{shiftKey:true});
   pointer("pointerup",140,180);
   window.selectionAfterRelease=[...sel,$("#marquee").style.display,$("#toolSel").getAttribute("aria-pressed"),$("#pp").classList.contains("on")];
@@ -57,6 +64,9 @@ module.exports = async function nodeArrangement(workspace) {
  equal(w.titleSelection,["n1",false]);
  assert.equal(w.explicitPrompt,true);
  assert.equal(w.promptAfterTitle,false);
+ assert.equal(w.promptOnPress,false);
+ assert.equal(w.promptOnRelease,false);
+ equal(w.promptAfterClick,["n1",true],"the image click opens the prompt after the pointer gesture finishes");
  equal(w.selectionAfterRelease,["n2","n1","none","true",false]);
  equal(w.selectionAfterBlur,["n2","n1","none"]);
  equal(w.selectionAfterBlank,[]);

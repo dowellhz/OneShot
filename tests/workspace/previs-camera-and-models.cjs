@@ -129,7 +129,7 @@ module.exports = async function previsCameraAndModels(workspace, scenarioState) 
  equal(evaluate('PV.editor.scene.camera.map(k=>k.t)'),[0,48]);
  evaluate('$("[data-pv-motion-undo]").click()');
  equal(evaluate('PV.editor.scene.camera.map(k=>k.t)'),[0]);
- evaluate(`const routeTrack=$("[data-pv-track]"), routeView=$("[data-pv-view]");
+ evaluate(`const routeTrack=$("[data-pv-track]");
   routeTrack.value="actor";routeTrack.dispatchEvent(new Event("change"));
   $("[data-pv-route-start]").click();
   const routeEnd=$("[data-pv-route-end]");routeEnd.value="2";routeEnd.dispatchEvent(new Event("input"));
@@ -147,7 +147,7 @@ module.exports = async function previsCameraAndModels(workspace, scenarioState) 
  equal(evaluate('PV.editor.scene.objects[0].keys.map(k=>[k.t,k.x,k.z])'),
    [[0,-1.7,0],[16,0,1],[48,3,1],[96,1.5,0]]);
  evaluate(`$("[data-pv-route-undo]").click();routeTrack.value="camera";routeTrack.dispatchEvent(new Event("change"));
-  routeView.value="camera";routeView.dispatchEvent(new Event("change"));`);
+  $('[data-pv-view="camera"]').click();`);
  equal(evaluate('PV.editor.scene.objects[0].keys.map(k=>k.t)'),[0,96]);
  w.fetch=previsMotionFetch;
  evaluate(`const cameraBeforeCut=structuredClone(PV.editor.scene.camera), cutScrub=$("[data-pv-scrub]");
@@ -187,7 +187,27 @@ module.exports = async function previsCameraAndModels(workspace, scenarioState) 
  assert.equal(w.__previsRequests[0].node,evaluate('previsNode.id'));
  equal(evaluate('previsNode.versions[0].previs_recipe.camera.map(x=>[x.t,x.y])'),[[0,3.2],[48,5]],'scene snapshot stores the camera keyframes');
  equal(evaluate('[$("#previsEditor canvas").width,$("#previsEditor canvas").height]'),[405,720],'portrait preview preserves framing');
- evaluate(`const pvPlanSelect=$("[data-pv-view]");pvPlanSelect.value="plan";pvPlanSelect.dispatchEvent(new Event("change"));
+ evaluate(`const cameraTrackBefore=structuredClone(PV.editor.scene.camera);
+   $('[data-pv-view="plan"]').click();
+   const planCanvas=$("[data-pv-viewport]"), E=PV.editor;
+   const layout=pvPlan(E.scene,E.tick,planCanvas.width,planCanvas.height,E.active);
+   const cameraDrag=(handler,x,z)=>{
+     const [px,py]=layout.point(x,z), box=planCanvas.getBoundingClientRect();
+     planCanvas[handler]({button:0,pointerId:52,clientX:box.left+px*box.width/planCanvas.width,
+       clientY:box.top+py*box.height/planCanvas.height});
+   };
+   cameraDrag("onpointerdown",layout.camera.x,layout.camera.z);
+   cameraDrag("onpointermove",layout.camera.x-.5,layout.camera.z+.5);
+   cameraDrag("onpointerup",layout.camera.x-.5,layout.camera.z+.5);`);
+ equal(evaluate(`[PV.editor.active,PV.editor.scene.camera.at(-1).x,PV.editor.scene.camera.at(-1).z,
+   $('[data-pv-live-camera]').hidden,$('[data-pv-view="plan"]').getAttribute("aria-pressed")]`),
+   ["camera",4.5,7.5,false,"true"],"overhead camera drag adjusts the current keyframe and shows live framing");
+ evaluate("PV.editor.scene.camera=cameraTrackBefore;pvRefreshTrack(PV.editor)");
+ evaluate(`cameraDrag("onpointerdown",layout.camera.x,layout.camera.z);
+   cameraDrag("onpointermove",layout.camera.x-.5,layout.camera.z+.5);
+   cameraDrag("onpointercancel",layout.camera.x-.5,layout.camera.z+.5);`);
+ equal(evaluate('PV.editor.scene.camera.at(-1).x'),5,'cancelled dragging restores the original pose');
+ evaluate(`$('[data-pv-view="plan"]').click();
    const pvEncode=HTMLCanvasElement.prototype.toBlob;
    let pvFrameDimensions;
    HTMLCanvasElement.prototype.toBlob=function(callback,mime){pvFrameDimensions=[this.width,this.height,this!==$("#previsEditor canvas"),mime];pvEncode.call(this,callback,mime);};
@@ -195,9 +215,11 @@ module.exports = async function previsCameraAndModels(workspace, scenarioState) 
  await ready('!PV.editor.sending && [...sel].some(id=>curV(node(id))?.source==="previs-frame")','previs frame creates a selected image node');
  equal(evaluate('[pvFrameDimensions,curV(node([...sel][0])).w,curV(node([...sel][0])).h,PV.editor.tick,previsNode.versions.length]'),
   [[405,720,true,'image/png'],405,720,48,1],'export uses the shot framing and keeps the original timeline and video');
+ equal(evaluate('curV(node([...sel][0])).previs_frame'),{source_node:evaluate('previsNode.id'),tick:48},
+  'an exported frame retains a link to its editable scene and playhead position');
  evaluate('HTMLCanvasElement.prototype.toBlob=pvEncode');
  evaluate(`const pvFreeBefore=structuredClone(PV.editor.scene.camera), pvFreeCanvas=$("#previsEditor canvas");
-  const setPvView=value=>{pvPlanSelect.value=value;pvPlanSelect.dispatchEvent(new Event("change"));};
+  const setPvView=value=>$$("[data-pv-view]").find(button=>button.dataset.pvView===value).click();
   setPvView("free");
   const freeStart=structuredClone(PV.editor.freeView);
   const freeKey=key=>pvFreeCanvas.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));

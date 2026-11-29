@@ -149,8 +149,17 @@ def template_upstream_nodes(board, nodes, selected):
         if isinstance(target,str) and target in nodes:
             connect(target, edge.get("from"))
     for target, node in nodes.items():
+        data = node.get("data") or {}
+        connect(target, data.get("previs_source"))
+        wizard_media = data.get("wizard_media")
+        wizard = wizard_media.get("previs") if isinstance(wizard_media, dict) else None
+        if isinstance(wizard, dict):
+            connect(target, wizard.get("node"))
         recipes = [node.get("data")]
         for version in node.get("versions", []):
+            origin = version.get("previs_frame")
+            if isinstance(origin, dict):
+                connect(target, origin.get("source_node"))
             edges = version.get("input_edges")
             if isinstance(edges,list):
                 for edge in edges:
@@ -186,6 +195,10 @@ def workflow_template(board, selected=None, include_upstream=False):
     def clean_data(data):
         if not isinstance(data,dict):
             return
+        wizard_media = data.get("wizard_media")
+        origin = wizard_media.get("previs") if isinstance(wizard_media, dict) else None
+        if isinstance(origin, dict) and (not isinstance(origin.get("node"), str) or origin["node"] not in ids):
+            origin.pop("node", None)
         if isinstance(data.get("made"),list):
             data["made"] = [{k:v for k,v in item.items() if k not in ("img","vid") or v in ids}
                             for item in data["made"] if item.get("img") in ids or item.get("vid") in ids]
@@ -239,9 +252,10 @@ def workflow_template(board, selected=None, include_upstream=False):
             origin = version.get("copied_from")
             if isinstance(origin,dict) and (not isinstance(origin.get("node"),str) or origin["node"] not in ids):
                 origin.pop("node",None)
-            draft = version.get("draft_final")
-            if isinstance(draft,dict) and (not isinstance(draft.get("source_node"),str) or draft["source_node"] not in ids):
-                draft.pop("source_node",None)
+            for field in ("draft_final", "previs_frame"):
+                link = version.get(field)
+                if isinstance(link, dict) and (not isinstance(link.get("source_node"), str) or link["source_node"] not in ids):
+                    link.pop("source_node", None)
             for record, field, key in (("generation_record","inputs","node_id"), ("film_recipe","clips","node"),
                                        ("film_recipe","cutaways","node")):
                 recipe = version.get(record)

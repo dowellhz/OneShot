@@ -1,5 +1,16 @@
 # Linux 部署
 
+## 核对发布版本
+
+从用于发布的 Git 提交生成清单，将清单与同一提交的程序文件一起交给部署主机。部署后核对文件，再发布清单。
+
+```bash
+python3 scripts/release_manifest.py build --commit HEAD --output /tmp/oneshot-release.json
+python3 scripts/release_manifest.py publish --root . --manifest /tmp/oneshot-release.json
+```
+
+`publish` 校验部署目录中的运行文件后写入 `static/release.json`。从服务地址访问 `/static/release.json` 可查看提交号、部署范围和文件 SHA-256。独立部署 Web 服务时，在生成清单命令加上 `--scope web`。回滚代码后，使用该版本对应的清单再次执行 `publish`。
+
 ## H3 BF16 与 H3-Image
 
 实测环境：RTX 4090 24 GB、125 GB 内存、Ubuntu、CUDA 12.8。引擎常驻约 90 GB 内存（一个大模型 + FP8 文本编码器）。

@@ -17,6 +17,7 @@ from oneshot.generation import generation_watermark
 from oneshot.generation import remote_jobs
 from oneshot.generation import tools
 from oneshot.generation.audio import AUDIO_GENERATION_MODES
+from oneshot.generation.engine_control import cancel_engine_jobs
 from oneshot.memory import creative_memory
 from oneshot.providers import catalog as providers
 from oneshot.storage import db
@@ -243,8 +244,13 @@ def log_end(j: dict):
 
 async def jobs(req):
     u = req["user"]
-    ids = [i for i in req.query.get("ids", "").split(",") if i and (u["role"] == "admin" or i not in JOBS
-                                                                    or (JOBS[i].get("meta") or {}).get("uid") in (None, u["id"]))][:200]
+    ids = list(dict.fromkeys(i for i in req.query.get("ids", "").split(",") if i))[:200]
+    rows = {}
+    for i in ids:
+        if i not in JOBS or (JOBS[i].get("meta") or {}).get("uid") is None:
+            rows[i] = db.one("SELECT * FROM tasks WHERE id=?", i)
+    ids = [i for i in ids if (i in JOBS or rows.get(i)) and (u["role"] == "admin" or
+           ((JOBS.get(i, {}).get("meta") or {}).get("uid") or (rows.get(i) or {}).get("user_id")) == u["id"])]
     queue_order = []
     comfy_ids = [i for i in ids if not (JOBS.get(i, {}).get("out_ref") or i[:1] in "xrtp" and len(i) == 13
                                         or i.startswith("r") and len(i) == 25)]
@@ -258,16 +264,12 @@ async def jobs(req):
     out = {}
     for i in ids:
         j = JOBS.get(i)
-        row = None
+        row = rows.get(i)
+        if not j and row:
+            j = restore_logged_job(req.app, row)
         if not j:
-            row = db.one("SELECT * FROM tasks WHERE id=?", i)
-            if row and u["role"] != "admin" and row["user_id"] != u["id"]:
-                continue
-            if row:
-                j = restore_logged_job(req.app, row)
-        if not j:
-            # a job from before a restart: ask the history
-            JOBS[i] = j = job_from_log(row) if row else {"id": i, "state": "queued", "created": time.time(), "meta": {}}
+            # Only a persisted, authorized job can be recovered from ComfyUI.
+            JOBS[i] = j = job_from_log(row)
             restore_image_edit(j)
             live = set(queue_order)
             try:
@@ -287,6 +289,8 @@ async def jobs(req):
             except Exception:
                 pass
         r = {k: j.get(k) for k in ("state", "value", "max", "node", "error", "outputs", "meta", "prep", "phase", "engine_queue")}
+        if j.get("cancel_pending"):
+            r.update(state="running", error=None, phase="cancelling")
         if j["state"] == "queued" and i in queue_order:
             r["ahead"] = queue_order.index(i)
             r["eta"] = round(sum(remaining(JOBS[x]) if x in JOBS else 90 for x in queue_order[:r["ahead"] + 1]))
@@ -300,19 +304,9 @@ async def jobs(req):
     return web.json_response(out)
 
 
-async def cancel_engine_jobs(app, ids):
-    if not ids:
-        return
-    try:
-        async with app["http"].post(config.ENGINE + "/cancel", json={"ids": ids}, timeout=aiohttp.ClientTimeout(total=4)):
-            pass
-    except (aiohttp.ClientError, asyncio.TimeoutError):
-        pass
-
-
 async def cancel(req):
     u = req["user"]
-    eng = []
+    eng, remote = [], []
     for i in (await req.json()).get("ids", []):
         if not isinstance(i, str):
             continue
@@ -323,14 +317,18 @@ async def cancel(req):
                 job = restore_logged_job(req.app, row)
         if not job or job["state"] not in ("queued", "running"):
             continue
-        if u["role"] != "admin" and (job.get("meta") or {}).get("uid") not in (None, u["id"]):
+        if u["role"] != "admin" and (job.get("meta") or {}).get("uid") != u["id"]:
             continue
         if job.get("out_ref"):
             eng.append(job.get("eid", i))
-        job.update(state="error", error="已取消", cancel=True)
+        message = remote_jobs.cancellation_message(job)
+        job.update(state="error", error=message, cancel=True)
         log_end(job)
-    await cancel_engine_jobs(req.app, eng)
-    return web.json_response({"ok": True})
+        if message != "已取消":
+            job["cancel_pending"] = True
+            remote.append(job)
+    await asyncio.gather(cancel_engine_jobs(req.app, eng), *(remote_jobs.confirm_cancellation(req.app, job) for job in remote))
+    return web.json_response({"ok": True, "notices":list(dict.fromkeys(job["error"] for job in remote))})
 
 def video_job_details(meta):
     details = {key:meta[key] for key in ("mode","mode_name","provider","model","resolution") if isinstance(meta.get(key),str)}

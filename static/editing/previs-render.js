@@ -180,7 +180,7 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
   const {width,height}=canvas,ctx=canvas.getContext("2d");
   ctx.fillStyle="#24262b";
   ctx.fillRect(0,0,width,height);
-  const {camera,point,extent,scale}=layout;
+  const {point,extent,scale}=layout, camera=pvSample(scene.camera,tick);
   const bounds=Math.ceil(extent);
   for (let i=-bounds;i<=bounds;i++) {
     const color=i?"#3c3e44":"#64666c";
@@ -207,10 +207,10 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
     ctx.fillText(o.label,...point(o.x,o.z-o.depth/2-8/scale));
   }
   const [x,y]=point(camera.x,camera.z);
-  pvPolygon(ctx,[[x,y-6],[x+6,y+4],[x-6,y+4]],"#a8bedf","#bac7e0");
+  pvPolygon(ctx,[[x,y-6],[x+6,y+4],[x-6,y+4]],active==="camera"?"#d6e5ff":"#a8bedf","#bac7e0");
   ctx.fillStyle="#ebedf2";
   ctx.font="13px system-ui";
-  ctx.fillText("机位",x+8,y+5);
+  ctx.fillText(OneShotI18n.t("机位"),x+8,y+5);
   if (route) points.forEach((key,i)=>{
     const [x,z]=point(key.x,key.z);
     ctx.fillStyle="#e7edf8";

@@ -20,22 +20,44 @@ function pvRefreshLighting(E) {
 }
 
 function pvFrame(E) {
-  const canvas=pvElement("canvas"), [width,height]=PV_SIZE[E.scene.aspect];
+  const canvas=pvElement("[data-pv-viewport]"), [width,height]=PV_SIZE[E.scene.aspect];
   if (canvas.width!==width || canvas.height!==height) {
     canvas.width=width;
     canvas.height=height;
   }
-  const free=E.view==="free";
+  const free=E.view==="free", plan=E.view==="plan";
   canvas.tabIndex=free?0:-1;
   canvas.toggleAttribute("data-pv-free",free);
+  canvas.toggleAttribute("data-pv-plan",plan);
+  $$("[data-pv-view]",$("#previsEditor")).forEach(button=>
+    button.setAttribute("aria-pressed",String(button.dataset.pvView===E.view)));
   pvElement("[data-pv-free-controls]").hidden=!free;
-  if (E.view==="plan") pvPaintPlan(canvas,E.scene,E.tick,E.active,E.drag?.layout,E.route);
+  const preview=pvElement("[data-pv-live-camera]");
+  preview.hidden=pvElement("[data-pv-plan-hint]").hidden=!plan;
+  if (plan) {
+    pvPaintPlan(canvas,E.scene,E.tick,E.active,E.drag?.layout,E.route);
+    const monitor=$("canvas",preview);
+    const w=Math.round(width/2), h=Math.round(height/2);
+    if (monitor.width!==w || monitor.height!==h) { monitor.width=w; monitor.height=h; }
+    pvPaint(monitor,E.scene,E.tick);
+  }
   else if (free) pvPaint(canvas,pvFreeScene(E),E.tick);
   else pvPaint(canvas,E.scene,E.tick,E.active);
   pvElement("[data-pv-time]").textContent=pvTime(E.tick);
   const scrub=pvElement("[data-pv-scrub]");
   scrub.max=E.scene.duration*PV_FPS;
   scrub.value=E.tick;
+}
+
+function pvSetView(E,view) {
+  pvEndDrag(E,false);
+  E.view=view;
+  if (view==="free") {
+    pvPause(E);
+    if (!E.freeView) E.freeView=pvSample(E.scene.camera,E.tick);
+    pvElement("[data-pv-viewport]").focus();
+  }
+  pvFrame(E);
 }
 
 function pvFreeScene(E) {
@@ -82,34 +104,40 @@ function pvAdoptFreeView(E) {
   }
   E.active="camera";
   if(!pvChangePose(E,pose)){pvRefreshTrack(E);pvStatus("机位轨道已满，请移除一个关键帧后再试。");return;}
-  E.view="camera";
-  E.look=null;
-  const view=pvElement("[data-pv-view]");
-  view.value="camera";
-  pvFrame(E);
-  view.focus();
+  pvSetView(E,"camera");
+  pvElement('[data-pv-view="camera"]').focus();
   pvStatus(`已将自由视图设为 ${pvTime(E.tick)} 的机位`);
 }
 
-function pvPointer(canvas,ev,width,height) {
-  const rect=canvas.getBoundingClientRect();
-  return [(ev.clientX-rect.left)*width/rect.width,(ev.clientY-rect.top)*height/rect.height];
+function pvPointer(canvas,ev,rect=canvas.getBoundingClientRect()) {
+  return [(ev.clientX-rect.left)*canvas.width/rect.width,(ev.clientY-rect.top)*canvas.height/rect.height];
+}
+
+function pvEndDrag(E,commit) {
+  if (E.look && !commit) E.freeView=E.look.before;
+  E.look=null;
+  if (!E.drag) return;
+  const {track,before}=E.drag;
+  E.drag=null;
+  if (!commit) track.splice(0,track.length,...before);
+  pvRefreshTrack(E);
 }
 
 function pvBindCanvas(canvas) {
   canvas.onpointerdown=ev=>{
     const E=PV.editor;
-    if (!E || E.sending || E.guideBatch || ev.button!==0) return;
+    if (!E || E.sending || E.guideBatch || E.drag || E.look || ev.button!==0 || ev.isPrimary===false) return;
     if(E.view==="free"){
       canvas.focus();
-      E.look={id:ev.pointerId,x:ev.clientX,y:ev.clientY};
+      E.look={id:ev.pointerId,x:ev.clientX,y:ev.clientY,before:structuredClone(E.freeView)};
       canvas.setPointerCapture?.(ev.pointerId);
       return;
     }
     if(E.view!=="plan")return;
     pvPause(E);
     const layout=pvPlan(E.scene,E.tick,canvas.width,canvas.height,E.active);
-    const [x,z]=layout.world(...pvPointer(canvas,ev,canvas.width,canvas.height));
+    const bounds=canvas.getBoundingClientRect(), point=pvPointer(canvas,ev,bounds);
+    const [x,z]=layout.world(...point);
     const limit=v=>Math.max(-50,Math.min(50,Math.round(v*100)/100));
     if (E.route) {
       const item=E.scene.objects.find(o=>o.id===E.route.id), points=E.route.points;
@@ -126,10 +154,13 @@ function pvBindCanvas(canvas) {
       return Math.abs(dx*Math.cos(a)+dz*Math.sin(a))<=o.width/2+padding &&
         Math.abs(-dx*Math.sin(a)+dz*Math.cos(a))<=o.depth/2+padding;
     });
-    const chosen=near.find(o=>o.id===E.active) || near.at(-1);
+    const [cx,cy]=layout.point(layout.camera.x,layout.camera.z);
+    const camera=Math.hypot(point[0]-cx,point[1]-cy)<=12 ? {...layout.camera,id:"camera"} : null;
+    const chosen=(E.active==="camera" && camera) || near.find(o=>o.id===E.active) || near.at(-1) || camera;
     if (!chosen) return;
     E.active=chosen.id;
-    E.drag={layout,id:ev.pointerId,dx:x-chosen.x,dz:z-chosen.z};
+    const track=pvTrack(E);
+    E.drag={layout,bounds,track,before:structuredClone(track),id:ev.pointerId,dx:x-chosen.x,dz:z-chosen.z};
     canvas.setPointerCapture?.(ev.pointerId);
     pvRefreshTrack(E);
   };
@@ -143,18 +174,18 @@ function pvBindCanvas(canvas) {
       return;
     }
     if (!drag || drag.id!==ev.pointerId) return;
-    const [x,z]=drag.layout.world(...pvPointer(canvas,ev,canvas.width,canvas.height));
+    const [x,z]=drag.layout.world(...pvPointer(canvas,ev,drag.bounds));
     const limit=v=>Math.max(-50,Math.min(50,Math.round(v*100)/100));
     if (pvChangePose(E,{x:limit(x-drag.dx),z:limit(z-drag.dz)},false)) pvFrame(E);
   };
-  const end=ev=>{
+  const end=(ev,commit)=>{
     const E=PV.editor;
-    if(E?.look && E.look.id===ev?.pointerId)E.look=null;
-    if (!E?.drag) return;
-    E.drag=null;
-    pvRefreshTrack(E);
+    if (!E || (E.drag || E.look)?.id!==ev.pointerId) return;
+    pvEndDrag(E,commit);
+    if (E.view==="free" && !commit) pvFrame(E);
   };
-  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=end;
+  canvas.onpointerup=ev=>end(ev,true);
+  canvas.onpointercancel=canvas.onlostpointercapture=ev=>end(ev,false);
   canvas.onkeydown=event=>{
     const E=PV.editor;
     if(E?.view!=="free" || E.sending || E.guideBatch || event.altKey || event.ctrlKey || event.metaKey)return;

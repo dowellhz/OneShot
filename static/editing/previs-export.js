@@ -38,6 +38,7 @@ function pvSyncBoard() {
   const incoming=JSON.stringify(E.n.data.previs);
   if (incoming!==E.savedScene && JSON.stringify(E.scene)===E.savedScene) {
     pvPause(E);
+    pvEndDrag(E,false);
     E.scene=structuredClone(E.n.data.previs);
     E.savedScene=incoming;
     E.tick=Math.min(E.tick,E.scene.duration*PV_FPS);
@@ -93,7 +94,8 @@ async function pvExportFrame(E, download, free=false) {
     if (PV.editor!==E || B!==board || !pvValidNode(E) || JSON.stringify(E.n.data.previs)!==savedScene) {
       throw new Error("画布或白模场景已更新，请重新打开场景后再截帧");
     }
-    const version=mediaVersion({...asset,w,h},{source:"previs-frame",mode:free?"白模自由视图":"白模机位截帧"});
+    const version=mediaVersion({...asset,w,h},{source:"previs-frame",mode:free?"白模自由视图":"白模机位截帧",
+      previs_frame:{source_node:E.n.id,tick}});
     const data={aspect:E.scene.aspect};
     const extra={name,versions:[version],cur:0};
     const dimensions=size({type:"image",data,...extra});
@@ -119,6 +121,45 @@ async function pvFramePng(scene,tick,options) {
   const blob=await new Promise(resolve=>frame.toBlob(resolve,"image/png"));
   if (!blob) throw new Error("无法导出机位帧");
   return blob;
+}
+
+async function pvUpdateEditedFrame(E) {
+  if (E.sending || !E.frameTarget) return;
+  const {image,version} = E.frameTarget, tick = E.tick;
+  const board = B, composition = JSON.stringify(image.data.previs_composition);
+  const current = () => PV.editor===E && B===board && pvValidNode(E) && node(image.id)===image &&
+    !image.job && !prepping.has(image.id) && !toolBusy.has(image.id) && !nodeLocked(image) &&
+    curV(image)===version && JSON.stringify(image.data.previs_composition)===composition;
+  const conflict = OneShotI18n.t("白模或关键帧已变化，请重新打开后再更新");
+  if (!current()) return pvStatus(conflict);
+  pvPause(E);
+  E.sending=true;
+  pvUpdateRenderState(E.n);
+  pvStatus(OneShotI18n.t("正在更新此帧构图…"));
+  try {
+    const [w,h] = PV_SIZE[E.scene.aspect];
+    const blob = await pvFramePng(E.scene,tick,{composition:true});
+    if (!current()) throw new Error(conflict);
+    const asset = await ewUpload(blob,"blockout-"+tick+".png");
+    if (!current()) throw new Error(conflict);
+    if (!asset.ref || !asset.url) throw new Error(OneShotI18n.t("白模参考帧上传失败"));
+    const updated = mediaVersion({...asset,w,h},{source:"previs-frame",mode:"白模机位截帧",
+      previs_frame:{source_node:E.n.id,tick}});
+    if (!pvCommit(E,()=>{
+      image.versions.push(updated);
+      image.cur=image.versions.length-1;
+      image.data.previs_composition={ref:updated.ref};
+      E.frameTarget.version=updated;
+      render(image); refreshDownstream(image);
+    })) return;
+    loadAssets();
+    pvStatus(OneShotI18n.t("已更新原节点的白模构图"));
+  } catch(error) {
+    pvStatus(error.message);
+  } finally {
+    E.sending=false;
+    pvUpdateRenderState(E.n);
+  }
 }
 
 async function pvExportStoryboard(E) {

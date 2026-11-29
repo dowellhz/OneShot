@@ -17,7 +17,7 @@ async function renderQueue() {
     }).join("") || `<div class="h">没有进行中的任务</div>`) +
     (q.foreign ? `<div class="h">另有 ${q.foreign} 个其他来源的任务在 ComfyUI 排队</div>` : "") +
     `<div class="h">可以关掉网页，任务会在 4090 上继续跑；回来后结果会自动出现在画布上</div>`;
-  $$(".qj .x", box).forEach(b => b.onclick = async e => { e.stopPropagation(); await api("/api/cancel", { ids: [b.dataset.id] }).catch(() => {}); renderQueue(); });
+  $$(".qj .x", box).forEach(b => b.onclick = async e => { e.stopPropagation(); await cancelCanvasJobs([b.dataset.id]).catch(error=>toast(error.message)); renderQueue(); });
   $$(".qj .nm[data-n]", box).forEach(s => s.onclick = () => { const n = node(s.dataset.n); if (n) { selectOnly(n.id); fit([n]); } });
 }
 function toggleQueue(on = !qOpen) {

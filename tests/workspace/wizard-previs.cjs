@@ -42,9 +42,38 @@ module.exports = async function wizardPrevis({assert, equal, evaluate, englishSm
       const pairs = scriptShotLinks(script);
       const [first,second] = pairs.map(pair=>node(pair.img));
       const request = imageCanvasRequest(second,"At the table")?.request;
+      const middle = node(pairs[1].motion_frames.middle);
+      const whitebox = curV(middle), button = ()=>$("[data-node-previs-edit]",els.get(middle.id));
+      const buttonLabel = button().textContent;
+      const explicit = whitebox.previs_frame;
+      button().click();
+      const opened = [PV.editor?.n===source,PV.editor?.tick,middle.cur];
+      closePrevis();
+      delete whitebox.previs_frame;
+      script.data.shots[1].motion_frames.middle_time=3.5;
+      button().click();
+      const legacy = [PV.editor?.n===source,PV.editor?.tick];
+      PV.editor.tick=67;
+      pvChangePose(PV.editor,{x:2});
+      pvFramePng=async()=>new Blob(["blockout"],{type:"image/png"});
+      const updatedRef="input:h3studio/updated-whitebox.png";
+      ewUpload=async()=>({ref:updatedRef,url:"/media?ref="+updatedRef});
+      await pvUpdateEditedFrame(PV.editor);
+      const newGuide=imageCanvasRequest(middle,"At the table")?.request?.images?.find(item=>item.image_use==="composition");
+      const updated=[curV(middle).ref,curV(middle).previs_frame.tick,newGuide?.ref,source.data.previs.camera.at(-1).x];
+      closePrevis();
+      const [copySource,copyFrame]=paste([source,middle,script],0,0,{edges:[],groups:[]});
+      const oldCopy=node(copyFrame);
+      const copyOrigin=pvFrameOrigin(oldCopy,oldCopy.versions[0]);
+      const copiedSource=copyOrigin?.source_node===copySource;
+      middle.versions.push({...whitebox,source:"gen"});
+      switchVersion(middle,2);
+      const generatedHasButton = !!button();
+      switchVersion(middle,0);
       return {initial,selected,optionLabel,controlLabel,stopped,afterStop,renders,firstRenders,
         firstReady:storyboardFrameReady(first),shared:first===second, dimensions:[curV(second).w,curV(second).h],
-        composition:request?.images.find(image=>image.image_use==="composition")?.ref,prompt:request?.prompt};
+        composition:request?.images.find(image=>image.image_use==="composition")?.ref,prompt:request?.prompt,
+        buttonLabel,explicit:[explicit?.source_node===source.id,explicit?.tick],opened,legacy,updated,copiedSource,generatedHasButton};
     } finally {
       W = saved.wizard; B.wiz = saved.wiz; pvFramePng = saved.png; ewUpload = saved.upload; restore(before);
     }
@@ -59,4 +88,12 @@ module.exports = async function wizardPrevis({assert, equal, evaluate, englishSm
   equal(JSON.stringify(result.dimensions), "[405,720]", "reference is rendered in the target aspect");
   equal(result.composition, "input:h3studio/wizard-previs-48.png", "normal image request includes the pinned blocking composition");
   assert(result.prompt.includes("@图1") && result.prompt.includes("替换对应的占位物"),"generation distinguishes the blockout from the final artwork");
+  equal(result.buttonLabel, englishSmoke ? "Edit 3D blockout" : "编辑白模");
+  equal(result.explicit,[true,67],"new frames store the source and exact timeline tick");
+  equal(result.opened,[true,67,0],"editing the middle frame opens the original scene without switching the image version");
+  equal(result.legacy,[true,0],"older images without a recorded time open without guessing from the edited screenplay");
+  equal(result.updated,["input:h3studio/updated-whitebox.png",67,"input:h3studio/updated-whitebox.png",2],
+    "the new still is appended and pinned as the next generation input");
+  equal(result.copiedSource,true,"copied legacy frames resolve to the copied white-model scene");
+  equal(result.generatedHasButton,false,"regular generated images keep their normal editing controls");
 };

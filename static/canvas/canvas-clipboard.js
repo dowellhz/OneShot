@@ -10,6 +10,8 @@ function paste(items, dx = 40, dy = 40, fragment = null) {
         shot.motion_frames[phase]=map[shot.motion_frames[phase]]||"";
     }
     if(data?.previs_source) data.previs_source=map[data.previs_source]||"";
+    const wizardPrevis=data?.wizard_media?.previs;
+    if(wizardPrevis?.node && (fragment || map[wizardPrevis.node])) wizardPrevis.node=map[wizardPrevis.node]||"";
     if(data?.film?.story_script) data.film.story_script=map[data.film.story_script]||"";
     for(const clip of data?.film?.clips || []) if(clip.node) clip.node=map[clip.node]||"";
     for(const clip of data?.film?.cutaways || []) if(clip.node) clip.node=map[clip.node]||"";
@@ -19,7 +21,7 @@ function paste(items, dx = 40, dy = 40, fragment = null) {
   };
   for (const id of made) {
     remapSeedRefs(node(id).data);
-    if(fragment || map[node(id).data?.previs_source])remapData(node(id).data);
+    if(fragment || map[node(id).data?.previs_source] || map[node(id).data?.wizard_media?.previs?.node])remapData(node(id).data);
     else for (const clip of node(id).data?.film?.cutaways || []) if(map[clip.node]) clip.node=map[clip.node];
     for(const v of node(id).versions) {
       remapSeedRefs(v.audio_recipe);
@@ -45,7 +47,7 @@ function paste(items, dx = 40, dy = 40, fragment = null) {
           else if (fragment) delete entry[key];
         }
       }
-      for (const origin of [v.capture,v.draft_final]) {
+      for (const origin of [v.capture,v.draft_final,v.previs_frame]) {
         if (origin?.source_node && (fragment || map[origin.source_node])) origin.source_node = map[origin.source_node] || "";
       }
       if(fragment){

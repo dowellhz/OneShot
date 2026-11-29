@@ -1,5 +1,16 @@
 # Linux deployment
 
+## Verify the deployed version
+
+Build a manifest from the Git commit being released. Transfer it to the deployment host with the runtime files from that commit, then publish it from the installed directory.
+
+```bash
+python3 scripts/release_manifest.py build --commit HEAD --output /tmp/oneshot-release.json
+python3 scripts/release_manifest.py publish --root . --manifest /tmp/oneshot-release.json
+```
+
+`publish` checks the installed runtime files before writing `static/release.json`. Read `/static/release.json` on the running service to see the commit, scope, and file SHA-256 hashes. Add `--scope web` when the web service is deployed independently. When rolling back, publish the matching manifest after restoring the runtime files.
+
 ## H3 BF16 and H3-Image
 
 Tested with an RTX 4090 (24 GB), 125 GB of system RAM, Ubuntu, and CUDA 12.8. The engine uses about 90 GB of system RAM while holding one large model and the FP8 text encoder.

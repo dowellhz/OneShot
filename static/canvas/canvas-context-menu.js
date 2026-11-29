@@ -51,7 +51,7 @@ function ctxMenu(e) {
   }
   if (!many && n.type === "text") add("text-document", "script", canvasCanEdit() ? "编辑文档" : "查看文档");
   if (!many && n.type === "text" && n.data.transcript?.cues?.length) add("saved-transcript", "scissors", "按台词剪辑音频");
-  if (!many && n.data.previs) add("previs", "video", "编辑白模");
+  if (!many && canvasCanEdit() && (n.data.previs || n.type==="image" && v?.source==="previs-frame")) add("previs", "previs", "编辑白模");
   if (!many && n.type === "audio") add("audio-upload","upload","上传音频版本");
   if (!many && n.type === "audio" && v?.ref) add("transcript","text","音频转写");
   if (!many && ["video","audio"].includes(n.type) && v?.ref && canvasCanEdit()) add("separate-audio","audio","人声分离");

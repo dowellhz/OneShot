@@ -1,4 +1,4 @@
-#previsEditor{width:min(1100px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto;
+#previsEditor{width:min(1100px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;margin:16px auto auto;
   padding:14px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);color:var(--text);font-size:var(--fs-small)}
 #previsEditor::backdrop{background:#0009}
 #previsEditor button,#previsEditor input:not([type=range]),#previsEditor select{box-sizing:border-box;min-width:0;
@@ -12,10 +12,20 @@
 .pv-head span{display:block;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
 .pv-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(235px,1fr);gap:12px}
 .pv-stage,.pv-inspector{min-width:0;border:1px solid var(--line);padding:10px;border-radius:10px;background:var(--card)}
-.pv-stage>canvas{display:block;max-width:100%;max-height:50dvh;object-fit:contain;width:auto;height:auto;margin:10px auto;
+.pv-views{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border:1px solid var(--line);border-radius:9px}
+#previsEditor .pv-views button{border-color:transparent;background:transparent}
+#previsEditor .pv-views button:is(:hover,[aria-pressed=true]){border-color:var(--line2);background:var(--card-hi)}
+.pv-viewports{display:flex;align-items:flex-start;gap:8px;margin:10px 0}
+.pv-viewports>canvas{display:block;max-width:100%;max-height:50dvh;object-fit:contain;width:auto;height:auto;margin:auto;
   border:1px solid var(--line);border-radius:7px;touch-action:none}
-.pv-stage>canvas[data-pv-free]{cursor:grab}
-.pv-stage>canvas[data-pv-free]:active{cursor:grabbing}
+.pv-viewports>canvas[data-pv-plan]{max-width:66%;cursor:grab}
+.pv-viewports>canvas[data-pv-free]{cursor:grab}
+.pv-viewports>canvas:is([data-pv-free],[data-pv-plan]):active{cursor:grabbing}
+.pv-viewports figure{flex:1;min-width:0;max-width:32%;margin:0}
+.pv-viewports figcaption,.pv-plan-hint{color:var(--dim)}
+.pv-viewports figure canvas{display:block;width:100%;height:auto;max-height:28dvh;object-fit:contain;
+  margin:4px auto 0;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.pv-plan-hint{margin:0 0 8px}
 .pv-free-controls{margin:-2px 0 10px;color:var(--dim)}
 .pv-free-controls[hidden]{display:none}
 .pv-shot-controls{margin-top:8px}
@@ -42,4 +52,4 @@
 [data-pv-route-info]{margin:8px 0;color:var(--dim)}
 [data-pv-status]{padding-top:7px;color:var(--dim)}
 [data-pv-status]:empty{display:none}
-@media(max-width:760px){.pv-layout{grid-template-columns:1fr}.pv-stage>canvas{max-height:42dvh}.pv-head button{padding:5px 7px}}
+@media(max-width:760px){.pv-layout{grid-template-columns:1fr}.pv-viewports>canvas{max-height:42dvh}.pv-head button{padding:5px 7px}}

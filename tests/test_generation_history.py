@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from oneshot.assistant.chat_state import InternalRequest
 from oneshot.storage import db
+from oneshot.providers import remote
 from oneshot.web.console_routes import task_list
 import server
 from oneshot import config
@@ -17,6 +18,39 @@ from chat_fixture import ChatFixture
 
 
 class GenerationHistory(ChatFixture):
+    async def test_job_poll_requires_known_ownership_before_recovery(self):
+        db.task_start(id="owned-task",user_id=7,capability="video",state="done")
+        db.task_start(id="other-task",user_id=8,capability="video",state="done")
+        server.JOBS["no-owner"] = {"id":"no-owner","state":"queued","meta":{}}
+        with patch.object(server, "finish", new_callable=AsyncMock) as finish:
+            response = await self.client.get("/api/jobs",params={"ids":"owned-task,other-task,no-owner,missing-task"})
+            self.assertEqual(set(await response.json()),{"owned-task"})
+            self.assertNotIn("missing-task",server.JOBS)
+            finish.assert_not_awaited()
+        await self.client.post("/api/cancel",json={"ids":["no-owner"]})
+        self.assertEqual(server.JOBS["no-owner"]["state"],"queued")
+
+    async def test_ark_cancellation_reports_only_confirmed_provider_state(self):
+        provider = {"kind":"ark","config":{},"secrets":{"api_key":"test"},"name":"Test Ark"}
+        receipt = remote.video_receipt(provider,"queued-task")
+        for status, replies, expected in (
+            ("queued",[{"status":"queued"},{},{"status":"cancelled"}],"第三方服务已确认取消"),
+            ("running",[{"status":"running"}],"已停止接收结果，第三方服务可能仍在处理并计费"),
+            ("succeeded",[{"status":"succeeded"}],"已停止接收结果，第三方服务可能仍在处理并计费"),
+        ):
+            with self.subTest(status=status):
+                jid = "cancel-"+status
+                db.task_start(id=jid,user_id=7,capability="video",state="running",provider_id="ark-test",
+                              provider_kind="ark",request={"remote_video":receipt})
+                server.JOBS[jid] = {"id":jid,"state":"running","created":time.time(),"meta":{"uid":7}}
+                request = AsyncMock(side_effect=replies)
+                with patch.object(server.providers,"get",return_value=provider), patch.object(remote,"json_req",request):
+                    result = await self.client.post("/api/cancel",json={"ids":[jid]})
+                self.assertEqual((await result.json())["notices"],[expected])
+                self.assertEqual(db.one("SELECT error FROM tasks WHERE id=?",jid)["error"],expected)
+                self.assertEqual([call.args[1] for call in request.await_args_list],
+                                 ["GET","DELETE","GET"] if status=="queued" else ["GET"])
+
     async def test_engine_start_updates_task_center_before_completion(self):
         jid, engine_id = "ptest00000001", "etest00000001"
         started = time.time() - 2

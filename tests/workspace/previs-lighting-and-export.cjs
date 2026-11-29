@@ -97,10 +97,10 @@ module.exports = async function previsLightingAndExport(workspace, scenarioState
    const pvStoryBefore=[B.nodes.length,B.edges.length,undoStack.length];
    const pvStoryPainter=pvPaint,pvCapturedPoses=[];
    pvPaint=(canvas,scene,tick,...rest)=>{
-    if(canvas!==$("#previsEditor canvas"))pvCapturedPoses.push([tick,pvSample(scene.camera,tick).x]);
+    if(!$("#previsEditor").contains(canvas))pvCapturedPoses.push([tick,pvSample(scene.camera,tick).x]);
     pvStoryPainter(canvas,scene,tick,...rest);
    };
-   const pvStoryView=$("[data-pv-view]");pvStoryView.value="plan";pvStoryView.dispatchEvent(new Event("change"));
+   $('[data-pv-view="plan"]').click();
    $("[data-pv-storyboard]").click();`);
  await ready('!PV.editor.sending && $("[data-pv-status]").textContent==="上传暂时失败"','failed upload leaves the storyboard retryable');
  scenarioState.beforePrevisStory = Array.from(evaluate('pvStoryBefore'));

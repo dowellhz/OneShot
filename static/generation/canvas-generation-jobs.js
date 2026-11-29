@@ -1,6 +1,13 @@
 "use strict";
 
-async function cancel(n) { if (n.job) try { await api("/api/cancel", { ids: n.job.ids }); } catch {} }
+async function cancelCanvasJobs(ids) {
+  const result = await api("/api/cancel",{ids});
+  const notices = (result?.notices || []).map(text=>OneShotI18n.t(text));
+  if (notices.length) toast(notices.join("\n"));
+}
+async function cancel(n) {
+  if (n.job) try { await cancelCanvasJobs(n.job.ids); } catch(error) { toast(error.message); }
+}
 function renderJob(n) {
   const el = els.get(n.id); if (!el || n.type === "text") return;
   const g = $(".gen", el);
@@ -15,6 +22,7 @@ function renderJob(n) {
     if (run.max > 1 && run.value != null) { frac = run.value / run.max; pct = Math.round(frac * 100) + "%"; msg = n.data.film ? tr("合成成片中") : run.value >= run.max ? tr("解码合成中") : tr("生成中 · 第 {step}/{total} 步", {step:run.value,total:run.max}); }
     else { pct = "…"; msg = tr("加载模型 / 处理输入"); }
     if (run.phase && EW_PHASES[run.phase] && run.phase !== "sampling") { pct = "…"; msg = tr(EW_PHASES[run.phase])+"…"; }
+    if (run.phase==="cancelling") { pct = "…"; msg = tr("正在确认取消"); }
   } else if (q) { pct = tr("排队"); msg = q.prep ? tr("已进入队列 · 正在把提示词翻译成英文") : q.ahead > 0 ? tr(q.ahead === 1 ? "前面还有 1 个任务" : "前面还有 {count} 个任务",{count:q.ahead}) : tr("即将开始"); }
   const review=(run||q)?.meta?.quality_review;
   if (review) {
@@ -84,17 +92,23 @@ async function poll() {
   if (polling) return; polling = true;
   try {
     for (;;) {
-      const act = B.nodes.filter(n => n.job); if (!act.length) break;
-      let st;
-      try { st = await (await fetch("/api/jobs?ids=" + act.flatMap(n => n.job.ids).join(","))).json(); } catch { await sleep(3000); continue; }
-      for (const n of act) {
-        if(!n.job || node(n.id)!==n) continue;
+      const act = B.nodes.filter(n => n.job).map(n=>({n,job:n.job})); if (!act.length) break;
+      const ids = [...new Set(act.flatMap(({job})=>job.ids))], st = Object.create(null);
+      try {
+        for (let i=0;i<ids.length;i+=200) {
+          const response = await fetch("/api/jobs?ids="+encodeURIComponent(ids.slice(i,i+200).join(",")));
+          if (!response.ok) throw new Error("Job status unavailable");
+          Object.assign(st,await response.json());
+        }
+      } catch { await sleep(3000); continue; }
+      for (const {n,job:polledJob} of act) {
+        if(n.job!==polledJob || node(n.id)!==n) continue;
         n.job.st = st;
         const sts = n.job.ids.map(i => st[i]).filter(Boolean);
         if (!(sts.length === n.job.ids.length && sts.every(s => s.state === "done" || s.state === "error"))) { renderJob(n); continue; }
         if (n.job.agent_call) { await acReconcileCanvasJob(n,sts); continue; }
         if (n.job.follow_discard && !finishFrameFollowJob(n,n.job,false)) continue;
-        const errs = sts.filter(s => s.state === "error").map(s => s.error);
+        const errs = sts.filter(s => s.state === "error").map(s => OneShotI18n.t(s.error));
         const actualSource = n.job.source || (n.data.film ? "film" : "gen");
         const finalizing=!!n.job.history?.draft_final;
         const restoreVersion = finalizing || !!n.job.history?.film_recipe?.timeline;

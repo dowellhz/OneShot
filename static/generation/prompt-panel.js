@@ -13,7 +13,7 @@ function showPanel() {
   const tool = (action, icon, label, hint = label) => `<button type="button" data-a="${action}" aria-label="${esc(OneShotI18n.t(label))}" data-tip="${esc(OneShotI18n.t(hint))}">${ico(icon)}</button>`;
   if (n.type === "text") b.push(tool("text-document", "script", canvasCanEdit() ? "编辑文档" : "查看文档"));
   if (n.type === "text" && n.data.transcript?.cues?.length && canvasCanEdit()) b.push(tool("saved-transcript", "scissors", "按台词剪辑音频"));
-  if (n.data.previs) b.push(tool("previs", "video", "编辑白模"));
+  if (canvasCanEdit() && (n.data.previs || n.type==="image" && v?.source==="previs-frame")) b.push(tool("previs", "previs", "编辑白模"));
   if (pvGuideAvailable(v)) b.push(tool("previsvideo", "next", "用作动作参考"));
   if (n.type === "audio") b.push(tool("audio-upload","upload","上传音频版本"));
   if (n.type === "audio" && v?.ref && canvasCanEdit()) b.push(tool("transcript","text","音频转写"));

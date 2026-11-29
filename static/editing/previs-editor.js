@@ -32,7 +32,7 @@ function pvTrack(E) { return pvActive(E)?.keys || E.scene.camera; }
 function pvElement(selector) { return $(selector, $("#previsEditor")); }
 function pvStatus(text) { pvElement("[data-pv-status]").textContent=text; }
 function pvTime(tick) { return (tick/PV_FPS).toFixed(2)+" 秒"; }
-function pvValidNode(E) { return E && E.board===boardId && node(E.n.id)===E.n && canvasCanEdit(); }
+function pvValidNode(E) { return E && E.board===boardId && node(E.n.id)===E.n && canvasCanEdit() && !nodeLocked(E.n); }
 
 function pvUsableScene(scene) {
   const trackValid=(list, props)=>Array.isArray(list) && list.length>0 && list.length<=32 && list.every((key,i)=>
@@ -122,19 +122,24 @@ function pvChangePose(E, change, refresh=true) {
   return true;
 }
 
-function pvCommit(E) {
+function pvCommit(E, applyFrame) {
   if (!pvValidNode(E)) return false;
   const local=JSON.stringify(E.scene), stored=JSON.stringify(E.n.data.previs);
-  if (local!==stored && local!==E.savedScene) {
-    if (stored!==E.savedScene) {
-      pvElement("[data-pv-discard]").hidden=false;
-      pvStatus("画布中的白模已有更新。关闭并放弃本次编辑后，可重新打开最新场景。");
-      return false;
-    }
+  const changed = local!==stored && local!==E.savedScene;
+  if ((changed || applyFrame) && stored!==E.savedScene && local!==stored) {
+    pvElement("[data-pv-discard]").hidden=false;
+    pvStatus("画布中的白模已有更新。关闭并放弃本次编辑后，可重新打开最新场景。");
+    return false;
+  }
+  if (changed || applyFrame) {
     checkpoint();
-    rememberVideoVersion(E.n);
-    Object.assign(E.n.data,{previs:structuredClone(E.scene),aspect:E.scene.aspect,duration:E.scene.duration});
-    render(E.n); showPanel(); drawEdges(); save();
+    if (changed) {
+      rememberVideoVersion(E.n);
+      Object.assign(E.n.data,{previs:structuredClone(E.scene),aspect:E.scene.aspect,duration:E.scene.duration});
+      render(E.n);
+    }
+    applyFrame?.();
+    showPanel(); drawEdges(); save();
   }
   E.savedScene=local;
   return true;
@@ -167,6 +172,7 @@ function pvPlayback(E) {
 function closePrevis(discard=false) {
   const E=PV.editor;
   if (!E || E.sending || E.guideBatch) return !E;
+  pvEndDrag(E,false);
   pvPause(E);
   if (discard!==true && pvValidNode(E) && !pvCommit(E)) return false;
   PV.editor=null;
@@ -176,20 +182,19 @@ function closePrevis(discard=false) {
   return true;
 }
 
-function openPrevis(n) {
-  if (!canvasCanEdit() || !n?.data.previs) return;
+function openPrevis(n,{tick:frameTick,frameTarget}={}) {
+  if (!canvasCanEdit() || !n?.data.previs || nodeLocked(n)) return;
   if (!pvUsableScene(n.data.previs)) return toast("白模场景记录无法读取");
   if (PV.editor && !closePrevis()) return;
   const scene=structuredClone(n.data.previs);
-  const start=curV(n)?.previs_span?.[0];
+  const start=frameTick ?? curV(n)?.previs_span?.[0];
   const tick=Number.isInteger(start)?Math.max(0,Math.min(start,scene.duration*PV_FPS)):0;
-  const E=PV.editor={n,board:boardId,scene,savedScene:JSON.stringify(scene),active:"camera",tick,view:"camera",sending:false};
+  const E=PV.editor={n,board:boardId,scene,savedScene:JSON.stringify(scene),active:"camera",tick,view:"camera",sending:false,frameTarget};
   const panel=$("#previsEditor");
   if (panel.showModal) panel.showModal();
   else panel.setAttribute("open","");
   pvElement("[data-pv-duration]").value=scene.duration;
   pvElement("[data-pv-aspect]").value=scene.aspect;
-  pvElement("[data-pv-view]").value="camera";
   pvElement("[data-pv-batch-panel]").hidden=true;
   pvElement("[data-pv-shot-range]").selectedIndex=-1;
   pvElement("[data-pv-motion]").open=false;
@@ -199,6 +204,7 @@ function openPrevis(n) {
   pvElement("[data-pv-motion-amount]").value="1";
   pvElement("[data-pv-heading]").textContent=n.name;
   pvElement("[data-pv-discard]").hidden=true;
+  pvElement("[data-pv-update-frame]").hidden=!frameTarget;
   pvElement("[data-pv-import-model]").textContent="导入 3D 模型";
   pvStatus("");
   pvRefreshLighting(E);
@@ -224,10 +230,18 @@ function initPrevis() {
       <button type="button" data-pv-batch-stop hidden>停止后续渲染</button><button type="button" data-pv-close>保存并关闭</button></header>
     <fieldset><div class="pv-layout">
       <section class="pv-stage"><div class="pv-controls">
-        <label>视图<select data-pv-view><option value="camera">机位预览</option><option value="plan">俯视摆位</option><option value="free">自由视图</option></select></label>
+        <div class="pv-views" role="group" aria-label="白模视图">
+          <button type="button" data-pv-view="camera" aria-pressed="true">机位预览</button>
+          <button type="button" data-pv-view="plan" aria-pressed="false">俯视摆位</button>
+          <button type="button" data-pv-view="free" aria-pressed="false">自由视图</button>
+        </div>
         <label>画幅<select data-pv-aspect><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
         <label>时长<input type="number" min="2" max="14" step="1" data-pv-duration> 秒</label>
-      </div><canvas aria-label="白模场景预览"></canvas>
+      </div><div class="pv-viewports">
+        <canvas data-pv-viewport aria-label="白模场景预览"></canvas>
+        <figure data-pv-live-camera hidden><figcaption>实时机位预览</figcaption><canvas aria-label="实时机位预览"></canvas></figure>
+      </div>
+      <p class="pv-plan-hint" data-pv-plan-hint hidden>拖动人物、道具或机位，在当前时间点调整摆位。</p>
       <div class="pv-controls pv-free-controls" data-pv-free-controls hidden>
         <span>拖动或方向键转向，WASD 移动，Q/E 升降</span>
         <button type="button" data-pv-free-reset>回到当前机位</button>
@@ -237,7 +251,8 @@ function initPrevis() {
       <div class="pv-controls pv-timeline"><button type="button" data-pv-play>播放</button>
         <input type="range" min="0" max="96" step="1" data-pv-scrub aria-label="预演时间轴">
         <output data-pv-time></output></div>
-      <div class="pv-controls"><button type="button" data-pv-frame-canvas>机位帧放入画布</button>
+      <div class="pv-controls"><button type="button" data-pv-update-frame hidden>更新此帧构图</button>
+        <button type="button" data-pv-frame-canvas>机位帧放入画布</button>
         <button type="button" data-pv-frame-download>下载机位帧 PNG</button>
         <button type="button" data-pv-storyboard>按切点创建分镜</button>
         <button type="button" data-pv-batch-open hidden>批量绑定动作</button>
@@ -327,6 +342,7 @@ function initPrevis() {
   on("[data-pv-discard]","onclick",()=>closePrevis(true));
   on("[data-pv-play]","onclick",pvPlayback);
   on("[data-pv-frame-canvas]","onclick",E=>pvExportFrame(E,false));
+  on("[data-pv-update-frame]","onclick",pvUpdateEditedFrame);
   on("[data-pv-frame-download]","onclick",E=>pvExportFrame(E,true));
   on("[data-pv-free-reset]","onclick",E=>{pvResetFreeView(E);canvas.focus();});
   on("[data-pv-free-capture]","onclick",E=>pvExportFrame(E,false,true));
@@ -341,15 +357,7 @@ function initPrevis() {
   });
   on("[data-pv-scrub]","oninput",(E,ev)=>{pvPause(E);E.tick=Number(ev.target.value);pvRefreshFields(E);pvFrame(E);});
   on("[data-pv-track]","onchange",(E,ev)=>{pvPause(E);E.active=ev.target.value;pvRefreshTrack(E);});
-  on("[data-pv-view]","onchange",(E,ev)=>{
-    E.view=ev.target.value;
-    E.look=E.drag=null;
-    if(E.view==="free"){
-      pvPause(E);
-      if(!E.freeView)pvResetFreeView(E);else pvFrame(E);
-      canvas.focus();
-    }else pvFrame(E);
-  });
+  for (const view of $$("[data-pv-view]",panel)) on(`[data-pv-view="${view.dataset.pvView}"]`,"onclick",E=>pvSetView(E,view.dataset.pvView));
   on("[data-pv-aspect]","onchange",(E,ev)=>{E.scene.aspect=ev.target.value;pvFrame(E);});
   on("[data-pv-light-preset]","onchange",(E,ev)=>{
     const preset=PV_LIGHT_PRESETS[ev.target.value];
@@ -388,6 +396,7 @@ function initPrevis() {
       width:shape==="figure" ? .85 : 1,height:shape==="figure" ? 1.8 : 1,depth:shape==="figure" ? .58 : 1,
       keys:[{t:0,x:0,y:0,z:0,yaw:0,ease:"linear"}]});
     E.active=id;
+    pvSetView(E,"plan");
     pvRefreshTrack(E);
   });
   on("[data-pv-delete-object]","onclick",E=>{

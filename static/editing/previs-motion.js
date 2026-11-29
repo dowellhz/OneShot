@@ -33,11 +33,9 @@ function pvStartRoute(E) {
   if (!item || E.route || E.tick>=E.scene.duration*PV_FPS) return;
   pvPause(E);
   E.route={id:item.id,start:E.tick,points:[]};
-  E.view="plan";
-  pvElement("[data-pv-view]").value="plan";
   pvElement("[data-pv-route-end]").value=E.scene.duration;
   pvRefreshRoute(E);
-  pvFrame(E);
+  pvSetView(E,"plan");
   pvStatus("在俯视图按顺序点选经过的位置，最后一个点为终点。");
 }
 

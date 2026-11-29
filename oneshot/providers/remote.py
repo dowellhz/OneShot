@@ -363,6 +363,24 @@ async def ark_result(http, comfy_dir, p, receipt):
     return result
 
 
+async def cancel_queued_video(http, provider, receipt):
+    """Ask Ark to cancel a queued task and verify the provider's resulting state."""
+    if provider["kind"] != "ark":
+        return False
+    known = video_receipt(provider, receipt.get("task_id"))
+    if known["endpoint"] != receipt.get("endpoint"):
+        return False
+    url = ark_base(provider) + "/contents/generations/tasks/" + quote(known["task_id"], safe="")
+    options = {"headers":mm_headers(provider), "timeout":aiohttp.ClientTimeout(total=4)}
+    status = (await json_req(http, "GET", url, provider["name"], **options)).get("status")
+    if status == "cancelled":
+        return True
+    if status != "queued":
+        return False
+    await json_req(http, "DELETE", url, provider["name"], **options)
+    return (await json_req(http, "GET", url, provider["name"], **options)).get("status") == "cancelled"
+
+
 # =========================================================================== dispatch
 
 VIDEO_RESULTS = {"kling": kling_result, "minimax": mm_result, "ark": ark_result}

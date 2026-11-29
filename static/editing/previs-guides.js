@@ -1,5 +1,38 @@
 "use strict";
 
+function pvFrameOrigin(image, version) {
+  if (version?.previs_frame?.source_node) return version.previs_frame;
+  const origins = new Map();
+  for (const script of B.nodes) {
+    const data = script.data, wizard = data.wizard_media?.previs;
+    if (script.type !== "script" || !data.shots?.length || !(wizard?.node || data.previs_source)) continue;
+    const records = data.made || [];
+    records.forEach((pair,i) => {
+      const index = scriptShotIndex(data.shots,pair,i,records.length), shot = data.shots[index];
+      if (!shot || !shotFrameIds(pair).includes(image.id)) return;
+      let origin;
+      if (pair.img===image.id && shot.frame?.ref===version.ref && data.previs_source && Number.isInteger(shot.previs_range?.[0])) {
+        origin = {source_node:data.previs_source,tick:shot.previs_range[0]};
+      } else if (wizard?.node && pvUsableScene(wizard.scene)) {
+        origin = {source_node:wizard.node,tick:null};
+      }
+      if (origin) origins.set(JSON.stringify(origin),origin);
+    });
+  }
+  return origins.size===1 ? origins.values().next().value : null;
+}
+
+function pvEditFrame(image) {
+  const version = curV(image);
+  if (image.type!=="image" || version?.source!=="previs-frame" || !canvasCanEdit()) return;
+  const origin = pvFrameOrigin(image,version), source = node(origin?.source_node);
+  if (!pvUsableScene(source?.data.previs)) return toast(OneShotI18n.t("找不到这个版本对应的白模场景"));
+  if (nodeLocked(source)) return toast(OneShotI18n.t("请先解锁白模节点"));
+  openPrevis(source,{tick:origin.tick ?? 0,frameTarget:{image,version}});
+  if (PV.editor?.frameTarget?.version===version && origin.tick==null)
+    pvStatus(OneShotI18n.t("旧版本未保存帧时间，请在时间轴上定位后更新此帧"));
+}
+
 function pvGuideAvailable(version) {
   if(version?.source!=="previs")return false;
   const span=version.previs_span;

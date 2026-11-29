@@ -27,3 +27,6 @@ editor-venv/
 .DS_Store
 node_modules/
 .venv/
+
+# Generated deployment provenance
+/static/release.json

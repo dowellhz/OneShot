@@ -120,6 +120,12 @@ function render(n) {
   } else {
     promptAction?.remove();
   }
+  const previsAction = $("[data-node-previs-edit]",body);
+  if (n.type==="image" && v?.source==="previs-frame" && canvasCanEdit()) {
+    if (!previsAction) body.insertAdjacentHTML("beforeend",OneShotI18n.html`<button type="button" class="pill node-previs-action" data-node-previs-edit>${ico("previs")}编辑白模</button>`);
+  } else {
+    previsAction?.remove();
+  }
   renderVTabs(n, el);
   $(".meta", el).textContent = meta;
   el.classList.toggle("sel", sel.has(n.id));
@@ -132,9 +138,11 @@ function refresh(n) { if (!n) return; render(n); if (sel.size === 1 && sel.has(n
 
 function wire(n, el) {
   // drag the node (card or label); click selects
+  const card = $(".card", el);
+  const skipNodeGesture = target => target.closest(".plus, [contenteditable=true], [data-open-playlist], [data-node-start], [data-node-prompt], [data-node-previs-edit], [data-node-video-expand], .node-document a, .node-document button");
   const startDrag = e => {
     if (e.button !== 0 || spaceDown || canvasPointerActive || e.isPrimary === false ||
-        e.target.closest(".plus, [contenteditable=true], [data-open-playlist], [data-node-start], [data-node-prompt], [data-node-video-expand], .node-document a, .node-document button")) return;
+        skipNodeGesture(e.target)) return;
     const vid = e.target.closest("video");
     if (vid && isNativeFullscreenVideo(vid)) { e.stopPropagation(); return; }
     if (!canvasCanEdit()) { selectOnly(n.id); return; }
@@ -142,12 +150,12 @@ function wire(n, el) {
     const moveSelection = tool === "select" && sel.size > 1 && sel.has(n.id) && !e.shiftKey;
     // typing in a text node, or the video's control bar: select only, leave the element alone
     if (!moveSelection && (e.target.closest("textarea,audio") || (vid && e.clientY > vid.getBoundingClientRect().bottom - 52 * B.view.k))) {
-      if (!sel.has(n.id) || sel.size > 1) { sel = new Set([n.id]); updateSel(); }
+      if (!sel.has(n.id) || sel.size > 1) { sel = new Set([n.id]); updateSel({openPrompt:false}); }
       return;
     }
     e.stopPropagation();
     if (vid || moveSelection) e.preventDefault();
-    if (!sel.has(n.id)) { if (!e.shiftKey) sel.clear(); sel.add(n.id); updateSel({openPrompt:!fromTitle && !e.shiftKey}); }
+    if (!sel.has(n.id)) { if (!e.shiftKey) sel.clear(); sel.add(n.id); updateSel({openPrompt:false}); }
     else if (e.shiftKey) { sel.delete(n.id); updateSel({openPrompt:false}); return; }
     else if (fromTitle && sel.size === 1) updateSel({openPrompt:false});
     if (nodeLocked(n)) return;
@@ -178,8 +186,6 @@ function wire(n, el) {
       clearCanvasGuides();
       moving.forEach(m => els.get(m.id)?.classList.remove("dragging"));
       const valid = validMove();
-      if (!moved && valid && ev.type === "pointerup" && !fromTitle &&
-          sel.size === 1 && sel.has(n.id) && quietCanvasSelection(n)) updateSel();
       const dropped=moved&&ev?.type==="pointerup"&&valid, groupTarget=dropped?ctGroupDropTarget(ev):null;
       ctMarkGroupDrop(null);vtMarkDrop(null);
       if (moved && valid && (groupTarget || !dropped)) {
@@ -207,13 +213,25 @@ function wire(n, el) {
   // a drag that started on a video must not also toggle play/pause
   el.addEventListener("click", ev => { if (el._dragged) { ev.preventDefault(); ev.stopPropagation(); } }, true);
   el.addEventListener("click", event => {
-    if (!event.target.closest("[data-node-video-expand]")) return;
-    event.stopPropagation();
-    openCanvasMediaPreview(n);
+    if (event.target.closest("[data-node-previs-edit]")) {
+      event.stopPropagation();
+      pvEditFrame(n);
+    } else if (event.target.closest("[data-node-video-expand]")) {
+      event.stopPropagation();
+      openCanvasMediaPreview(n);
+    }
   });
-  $(".card", el).addEventListener("pointerdown", startDrag);
+  card.addEventListener("pointerdown", startDrag);
+  // Wait for click targeting before opening a panel that may cover the card.
+  card.addEventListener("click", e => {
+    if (e.defaultPrevented || e.button !== 0 || e.shiftKey || spaceDown || skipNodeGesture(e.target) ||
+        e.target.closest("textarea,audio") || sel.size !== 1 || !sel.has(n.id) || !quietCanvasSelection(n)) return;
+    const video = e.target.closest("video");
+    if (video && (isNativeFullscreenVideo(video) || e.clientY > video.getBoundingClientRect().bottom - 52 * B.view.k)) return;
+    updateSel();
+  });
   $(".lbl", el).addEventListener("pointerdown", startDrag);
-  $(".card", el).addEventListener("dblclick", e => {
+  card.addEventListener("dblclick", e => {
     if (n.type === "text" && e.target.closest(".node-document") && !e.target.closest("a,button")) {
       e.stopPropagation(); openTextDocument(n); return;
     }
@@ -347,7 +365,7 @@ function nodeAction(n, a) {
   else if (a === "describe") describeImage(n);
   else if (a === "analyze") analyzeVideo(n);
   else if (a === "remake") openVideoRemake(n);
-  else if (a === "previs") openPrevis(n);
+  else if (a === "previs") n.type==="image" ? pvEditFrame(n) : openPrevis(n);
   else if (a === "previsvideo") usePrevisForVideo(n);
   else if (a === "audio-upload") pickAudio(file=>uploadInto(n,file));
   else if (a === "transcript") openAudioTranscript(n);

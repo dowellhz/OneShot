@@ -53,6 +53,12 @@ function wizardPrevisTick(boundaries,index,fraction) {
   return Math.round(start+(end-start)*fraction);
 }
 
+function wizardPrevisFrameTick(boundaries,index,shot,phase) {
+  const duration = scriptVideoDuration(shot.duration);
+  const middle = shotMiddleTime(shot.motion_frames?.middle_time ?? Math.floor(duration/2),duration)/duration;
+  return wizardPrevisTick(boundaries,index,phase==="first" ? 0 : phase==="middle" ? middle : 1);
+}
+
 async function prepareWizardPrevisFrames(script,keepRunning=()=>true) {
   const previs = script.data.wizard_media?.previs;
   if (!previs) return true;
@@ -65,14 +71,13 @@ async function prepareWizardPrevisFrames(script,keepRunning=()=>true) {
   const ticks = new Map();
   for (const [index,pair] of links.entries()) {
     if (!pair) continue;
-    const shot = script.data.shots[index], duration = scriptVideoDuration(shot.duration);
-    const middle = shotMiddleTime(shot.motion_frames?.middle_time ?? Math.floor(duration/2),duration)/duration;
+    const shot = script.data.shots[index];
     const phases = [
-      [shot.frame?.source==="wizard-opening" ? null : pair.img,0],
-      [pair.motion_frames?.middle,middle],[pair.motion_frames?.end,1],
+      [shot.frame?.source==="wizard-opening" ? null : pair.img,"first"],
+      [pair.motion_frames?.middle,"middle"],[pair.motion_frames?.end,"end"],
     ];
-    for (const [id,fraction] of phases)
-      if (id && !ticks.has(id)) ticks.set(id,wizardPrevisTick(boundaries,index,fraction));
+    for (const [id,phase] of phases)
+      if (id && !ticks.has(id)) ticks.set(id,wizardPrevisFrameTick(boundaries,index,shot,phase));
   }
   const images = new Map();
   for (const [id,tick] of ticks) {
@@ -89,7 +94,8 @@ async function prepareWizardPrevisFrames(script,keepRunning=()=>true) {
     if (!active() || node(id)!==frame) return false;
     if (frame.data.previs_composition || storyboardFrameReady(frame) || frame.job || nodeLocked(frame)) continue;
     const ref = images.get(tick);
-    frame.versions.push({ref,w,h,url:"/media?ref="+encodeURIComponent(ref),source:"previs-frame",prompt:""});
+    frame.versions.push({ref,w,h,url:"/media?ref="+encodeURIComponent(ref),source:"previs-frame",prompt:"",
+      previs_frame:{source_node:previs.node,tick}});
     frame.cur = frame.versions.length-1;
     frame.data.previs_composition = {ref};
     save(); render(frame);

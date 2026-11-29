@@ -150,7 +150,9 @@ function expandScript(n, indexes=null, {recordUndo=true}={}) {
       if(s.frame){
         const {ref,w,h}=s.frame;
         const source=s.frame.source==="previs-frame" ? "previs-frame" : "frame";
-        img.versions.push({ref,url:"/media?ref="+encodeURIComponent(ref),w,h,source,prompt:""});
+        const origin=source==="previs-frame" && d.previs_source && Number.isInteger(s.previs_range?.[0])
+          ? {previs_frame:{source_node:d.previs_source,tick:s.previs_range[0]}} : {};
+        img.versions.push({ref,url:"/media?ref="+encodeURIComponent(ref),w,h,source,prompt:"",...origin});
         img.cur=0;
       }
       addStoryboardImageReferences(img,settings.frameReferences);
