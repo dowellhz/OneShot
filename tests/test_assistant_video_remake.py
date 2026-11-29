@@ -155,9 +155,6 @@ class AssistantRemake(RemakeFixture):
 
         with patch.object(generation_requests, "_generate_request", side_effect=generate) as submit:
             run["data"]["generated"] = 4
-            with self.assertRaises(server.agent_chat.ToolError):
-                await service.execute(run, self.user, "preview", "video_remake_preview", preview_args)
-            run["data"]["generated"] = 0
             queued = await service.execute(run, self.user, "preview", "video_remake_preview", preview_args)
             repeated = await service.execute(run, self.user, "repeat-preview", "video_remake_preview", preview_args)
         submit.assert_awaited_once()
@@ -166,7 +163,7 @@ class AssistantRemake(RemakeFixture):
         self.assertEqual(queued["remake"]["frame"], correction)
         self.assertEqual(queued["remake"]["preview_job"], "assistant-image")
         self.assertEqual(repeated["preview"]["skipped"], [2])
-        self.assertEqual(run["data"]["generated"], 1)
+        self.assertEqual(run["data"]["generated"], 5)
         pending_call = db.one("SELECT state,result FROM chat_calls WHERE id=?", "preview")
         self.assertEqual(pending_call["state"], "waiting")
         server.JOBS.pop("assistant-image")

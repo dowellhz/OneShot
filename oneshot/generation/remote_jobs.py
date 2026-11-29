@@ -284,7 +284,8 @@ async def run_remote(app, j: dict, p: dict, model: str, cap: str, nreq: dict, *,
         if j.get("cancel"):
             return
         j["state"] = "running"
-        j.setdefault("started", time.time())
+        if j.get("started") is None:
+            j["started"] = time.time()
         try:
             if receipt is not None:
                 r = await remote.resume_video(app["http"], config.COMFY_DIR, p, receipt)

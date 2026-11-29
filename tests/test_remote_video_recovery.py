@@ -110,6 +110,7 @@ class RemoteVideoRecovery(ChatFixture):
                         task.cancel()
                         await asyncio.gather(task, return_exceptions=True)
                     server.JOBS.pop(jid)
+                    self.assertIsNotNone(job["started"])
                     restarted = True
                     server.recover_remote_videos(self.app)
                     server.recover_remote_videos(self.app)
