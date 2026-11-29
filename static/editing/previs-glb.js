@@ -168,7 +168,11 @@ function pvModelGeometry(model,buffers,triangleLimit) {
 
 function pvCameraRotation(pose) {
   const [right,up,forward]=pvCameraBasis(pose);
-  const [[m00,m10,m20],[m01,m11,m21],[m02,m12,m22]]=[right,up,forward.map(value=>-value)];
+  return pvBasisRotation([right,up,forward.map(value=>-value)]);
+}
+
+function pvBasisRotation(basis) {
+  const [[m00,m10,m20],[m01,m11,m21],[m02,m12,m22]]=basis;
   const trace=m00+m11+m22;
   let q;
   if (trace>0) {
@@ -218,7 +222,7 @@ function pvGlb(scene,tick,name) {
   const translation=({x,y,z})=>[x,y,z];
   const verticalFov=({fov})=>fov*Math.PI/180;
   const objectRotation=({yaw})=>[0,Math.sin(-yaw*Math.PI/360),0,Math.cos(yaw*Math.PI/360)];
-  const camera=pvSample(scene.camera,tick),[width,height]=PV_SIZE[scene.aspect];
+  const camera=pvCameraAt(scene,tick),[width,height]=PV_SIZE[scene.aspect];
   gltf.cameras.push({name:"预演机位",type:"perspective",perspective:{
     yfov:verticalFov(camera),znear:PV_NEAR,aspectRatio:width/height,
   }});
@@ -228,31 +232,52 @@ function pvGlb(scene,tick,name) {
     const tone=byte/255;
     return tone<=.04045?tone/12.92:((tone+.055)/1.055)**2.4;
   };
-  for (const item of scene.objects) {
-    const pose=pvSample(item.keys,tick), angle=pose.yaw*Math.PI/180;
-    const c=Math.cos(angle),s=Math.sin(angle);
-    const meshKey=lighting?item:item.shape==="mesh"?item.triangles:item.shape;
-    if (!shapes.has(meshKey)) {
-      const positions=[],colors=[];
-      for (const [points,light] of pvFaces(item)) {
-        const color=pvFaceColor(lighting?pvWorldFace(points,item,pose,c,s):points,light,lighting).map(linearColor);
-        for (let i=1;i<points.length-1;i++) {
-          positions.push(...points[0],...points[i],...points[i+1]);
-          colors.push(...color,...color,...color);
-        }
-      }
-      if (positions.length) {
-        const attributes={
-          POSITION:accessor(positions,"VEC3",{target:34962,bounds:true}),
-          COLOR_0:accessor(colors,"VEC3",{target:34962}),
-        };
-        shapes.set(meshKey,gltf.meshes.push({name:PV_SHAPES[item.shape]||item.label,primitives:[{attributes,material:0}]})-1);
+  function mesh(meshKey,item,faces,pose) {
+    if (shapes.has(meshKey)) return shapes.get(meshKey);
+    const angle=pose.yaw*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+    const positions=[],colors=[];
+    for (const [points,light] of faces) {
+      const color=pvFaceColor(lighting?pvWorldFace(points,item,pose,c,s):points,light,lighting).map(linearColor);
+      for (let i=1;i<points.length-1;i++) {
+        positions.push(...points[0],...points[i],...points[i+1]);
+        colors.push(...color,...color,...color);
       }
     }
-    gltf.nodes.push({name:item.label,mesh:shapes.get(meshKey),scale:[item.width,item.height,item.depth],
-      translation:translation(pose),rotation:objectRotation(pose)});
+    if (!positions.length) return undefined;
+    const attributes={
+      POSITION:accessor(positions,"VEC3",{target:34962,bounds:true}),
+      COLOR_0:accessor(colors,"VEC3",{target:34962}),
+    };
+    const index=gltf.meshes.push({name:PV_SHAPES[item.shape]||item.label,primitives:[{attributes,material:0}]})-1;
+    shapes.set(meshKey,index);
+    return index;
+  }
+  const rigged=[];
+  for (const item of scene.objects) {
+    const pose=pvObjectAt(scene,item,tick);
+    const body={name:item.label,scale:[item.width,item.height,item.depth],translation:translation(pose),rotation:objectRotation(pose)};
+    if (item.stances?.length) rigged.push({item,body});
+    else {
+      const meshKey=lighting?item:item.shape==="mesh"?item.triangles:item.shape;
+      body.mesh=mesh(meshKey,item,pvFaces(item),pose);
+    }
+    gltf.nodes.push(body);
   }
   gltf.scenes[0].nodes=gltf.nodes.map((_,index)=>index);
+  const rigNodes=[];
+  for (const {item,body} of rigged) {
+    const rig=pvFigureParts(pvStance(item,tick));
+    body.children=rig.map((part,index)=>{
+      const basis=pvPartBasis(part);
+      const shape={shape:"box",width:1,height:1,depth:1};
+      const partMesh=mesh("rig:"+part.shade,shape,pvBox(0,0,0,1,1,1,part.shade),{x:0,y:0,z:0,yaw:0});
+      const node={mesh:partMesh,translation:part.from,rotation:pvBasisRotation([basis.x,basis.y,basis.z]),
+        scale:[part.width,basis.length,part.depth]};
+      const child=gltf.nodes.push(node)-1;
+      rigNodes.push({item,index,child});
+      return child;
+    });
+  }
   const extensions=[];
   if (gltf.meshes.length) {
     extensions.push("KHR_materials_unlit");
@@ -267,21 +292,33 @@ function pvGlb(scene,tick,name) {
     const sampler=animation.samplers.push({input:time,output,interpolation})-1;
     animation.channels.push({sampler,target});
   }
-  function motion(track,index,rotation,interpolation) {
-    const poses=ticks.map(frame=>pvSample(track,frame));
-    const rotations=poses.map(rotation);
+  function continuousRotations(rotations) {
     for (let i=1;i<rotations.length;i++) {
-      if (rotations[i].reduce((dot,value,axis)=>dot+value*rotations[i-1][axis],0)<0) {
+      if (rotations[i].reduce((dot,value,axis)=>dot+value*rotations[i-1][axis],0)<0)
         rotations[i]=rotations[i].map(value=>-value);
-      }
     }
+    return rotations;
+  }
+  function motion(sampleAt,index,rotation,interpolation) {
+    const poses=ticks.map(sampleAt);
+    const rotations=continuousRotations(poses.map(rotation));
     channel({node:index,path:"translation"},"VEC3",poses.map(translation),interpolation);
     channel({node:index,path:"rotation"},"VEC4",rotations,interpolation);
     return poses;
   }
-  const cameraInterpolation=scene.camera.some(key=>key.t>0 && key.ease==="cut")?"STEP":"LINEAR";
-  const cameraPoses=motion(scene.camera,0,pvCameraRotation,cameraInterpolation);
-  scene.objects.forEach((item,index)=>motion(item.keys,index+1,objectRotation));
+  const cameraInterpolation=scene.camera.some(key=>key.t>0 && key.ease==="cut") ||
+    scene.cameraShifts?.some(key=>key.t>0)?"STEP":"LINEAR";
+  const cameraPoses=motion(frame=>pvCameraAt(scene,frame),0,pvCameraRotation,cameraInterpolation);
+  scene.objects.forEach((item,index)=>motion(frame=>pvObjectAt(scene,item,frame),index+1,objectRotation,
+    item.attachments?.some(event=>event.t>0)||item.shifts?.some(event=>event.t>0)?"STEP":"LINEAR"));
+  const sampledRigs=new Map(rigged.map(({item})=>[item,ticks.map(frame=>pvFigureParts(pvStance(item,frame)))]));
+  for (const {item,index,child} of rigNodes) {
+    const parts=sampledRigs.get(item).map(rig=>rig[index]);
+    const bases=parts.map(pvPartBasis);
+    channel({node:child,path:"translation"},"VEC3",parts.map(part=>part.from));
+    channel({node:child,path:"rotation"},"VEC4",continuousRotations(bases.map(b=>pvBasisRotation([b.x,b.y,b.z]))));
+    channel({node:child,path:"scale"},"VEC3",parts.map((part,i)=>[part.width,bases[i].length,part.depth]));
+  }
   if (cameraPoses.some(pose=>pose.fov!==cameraPoses[0].fov)) {
     extensions.push("KHR_animation_pointer");
     channel({path:"pointer",extensions:{KHR_animation_pointer:{pointer:"/cameras/0/perspective/yfov"}}},

@@ -32,6 +32,7 @@ function pvSelectObject(E,id,{multiple=false,cohort=false}={}) {
     else E.selection.add(id);
   }
   E.active=E.selection.has(id)?id:[...E.selection][0];
+  if (E.contactPick?.id!==E.active) E.contactPick=null;
 }
 
 function pvTidyGroups(E) {
@@ -151,7 +152,7 @@ function pvRefreshObjects(E) {
 }
 
 function pvRefreshPlacement(E) {
-  const items=pvMembers(E), locked=items.some(item=>item.locked), hasGroup=items.some(item=>pvObjectGroup(E,item.id));
+  const items=pvMembers(E), locked=items.some(item=>!pvCanMoveItem(E,item)), hasGroup=items.some(item=>pvObjectGroup(E,item.id));
   const group=pvSelectedGroup(E,items), name=pvElement("[data-pv-group-name]");
   name.closest("label").hidden=!group;
   if (document.activeElement!==name) name.value=group?.label??"";
@@ -171,21 +172,62 @@ function pvPosition(value) {
   return Math.max(-50,Math.min(50,Math.round(value*100)/100));
 }
 
-function pvPlacementTracks(E) {
-  const items=pvMembers(E);
-  if (items.some(item=>item.locked)) return [];
-  const tracks=items.length?items.map(item=>item.keys):[E.scene.camera];
-  return tracks.map(track=>({track,before:structuredClone(track),pose:pvSample(track,E.tick)}));
+function pvCurrentPlacement(E,item=pvActive(E)) {
+  return item?pvObjectAt(E.scene,item,E.tick):pvCameraAt(E.scene,E.tick);
 }
 
-function pvTranslatePlacement(E,tracks,delta) {
-  if (!tracks.length || tracks.some(({track})=>track.length>=32 && !track.some(key=>key.t===E.tick))) return false;
+function pvCanMoveItem(E,item) {
+  return !item?.locked && !pvAttachmentAt(item,E.tick)?.actor;
+}
+
+function pvPlacementEntry(E,item) {
+  const owner=item??E.scene, shiftKey=item?"shifts":"cameraShifts";
+  const track=item?.keys??E.scene.camera;
+  return {item,owner,shiftKey,track,before:structuredClone(track),shifts:structuredClone(owner[shiftKey]),
+    pose:pvSample(track,E.tick)};
+}
+
+function pvPlacementTracks(E) {
+  const items=pvMembers(E);
+  if (items.some(item=>!pvCanMoveItem(E,item))) return [];
+  return items.length?items.map(item=>pvPlacementEntry(E,item)):[pvPlacementEntry(E,null)];
+}
+
+function pvRestorePlacement(tracks) {
+  for (const {track,before,owner,shiftKey,shifts} of tracks) {
+    track.splice(0,track.length,...before);
+    if (shifts===undefined) delete owner[shiftKey];
+    else owner[shiftKey]=shifts;
+  }
+}
+
+function pvRangeDelta(E,entry,delta,scope) {
+  const {shifts}=entry, t=scope==="whole"?0:E.tick;
+  const current=shifts?.find(event=>event.t===t);
+  const event={t,...Object.fromEntries(["x","y","z"].map(axis=>[axis,(current?.[axis]??0)+(delta[axis]??0)]))};
+  if (["x","y","z"].some(axis=>Math.abs(event[axis])>100)) return null;
+  return pvPutTimed(shifts,event);
+}
+
+function pvTranslatePlacement(E,tracks,delta,scope=E.placementScope||"current") {
+  if (!tracks.length) return false;
+  if (!Object.values(delta).some(value=>Math.abs(value)>=.005)) {
+    pvRestorePlacement(tracks);
+    return true;
+  }
+  if (scope!=="current") {
+    const shifts=tracks.map(entry=>pvRangeDelta(E,entry,delta,scope));
+    if (shifts.some(track=>!track)) return false;
+    for (let i=0;i<tracks.length;i++) tracks[i].owner[tracks[i].shiftKey]=shifts[i];
+    return true;
+  }
+  if (tracks.some(({before})=>before.length>=32 && !before.some(key=>key.t===E.tick))) return false;
   for (const axis of Object.keys(delta)) {
     const positions=tracks.map(({pose})=>pose[axis]);
     delta[axis]=Math.max(-50-Math.min(...positions),Math.min(50-Math.max(...positions),delta[axis]));
   }
   if (!Object.values(delta).some(value=>Math.abs(value)>=.005)) {
-    for (const {track,before} of tracks) track.splice(0,track.length,...before);
+    pvRestorePlacement(tracks);
     return true;
   }
   for (const {track,pose} of tracks) {
@@ -195,25 +237,36 @@ function pvTranslatePlacement(E,tracks,delta) {
   return true;
 }
 
-function pvPlacementStep(E,delta) {
+function pvPlacementStep(E,delta,entry) {
   pvPause(E);
   const before=JSON.stringify(E.scene);
   if (!Object.values(delta).some(value=>Math.abs(value)>=.005)) return;
-  if (!pvTranslatePlacement(E,pvPlacementTracks(E),delta))
+  if (!pvTranslatePlacement(E,entry?[entry]:pvPlacementTracks(E),delta))
     return pvStatus(OneShotI18n.t("无法移动选中项，请检查锁定或关键帧数量。"));
   pvRememberPlacement(E,before);
   pvRefreshTrack(E);
 }
 
+function pvSetPlacementField(E,axis,value) {
+  const item=pvActive(E);
+  if (!pvCanMoveItem(E,item)) return;
+  if (!(item?.shifts?.length || item?.attachments?.length || !item && E.scene.cameraShifts?.length ||
+      E.placementScope && E.placementScope!=="current")) {
+    if (!pvChangePose(E,{[axis]:value})) pvStatus("这条轨道已达到 32 个关键帧。");
+    return;
+  }
+  pvPlacementStep(E,{[axis]:value-pvCurrentPlacement(E)[axis]},pvPlacementEntry(E,item));
+}
+
 function pvDropPlacement(E,surface) {
   const items=pvMembers(E);
-  if (!items.length || items.some(item=>item.locked)) return;
+  if (!items.length || items.some(item=>!pvCanMoveItem(E,item))) return;
   const selected=new Set(items.map(item=>item.id));
-  const pose=pvSample(pvActive(E).keys,E.tick);
+  const pose=pvCurrentPlacement(E);
   let top=0;
   if (surface) {
     const heights=E.scene.objects.filter(item=>!selected.has(item.id)).flatMap(item=>{
-      const support=pvSample(item.keys,E.tick), a=support.yaw*Math.PI/180;
+      const support=pvObjectAt(E.scene,item,E.tick), a=support.yaw*Math.PI/180;
       const dx=pose.x-support.x,dz=pose.z-support.z;
       const x=(dx*Math.cos(a)+dz*Math.sin(a))/(item.width/2);
       const z=(-dx*Math.sin(a)+dz*Math.cos(a))/(item.depth/2);
@@ -223,7 +276,7 @@ function pvDropPlacement(E,surface) {
     if (!heights.length) return pvStatus(OneShotI18n.t("选中物件下方没有可贴合的顶面。"));
     top=heights.reduce((closest,height)=>Math.abs(height-pose.y)<Math.abs(closest-pose.y)?height:closest);
   }
-  const bottom=Math.min(...items.map(item=>pvSample(item.keys,E.tick).y));
+  const bottom=Math.min(...items.map(item=>pvObjectAt(E.scene,item,E.tick).y));
   pvPlacementStep(E,{y:top-bottom});
 }
 

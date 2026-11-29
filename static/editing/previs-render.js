@@ -133,11 +133,13 @@ function pvPolygon(ctx, points, color, edge) {
   }
 }
 
-function pvPaint(cameraCanvas,scene,tick,active,{composition=false}={}) {
+function pvPaint(cameraCanvas,scene,tick,active,{composition=false,camera=pvCameraAt(scene,tick),transparent=false,tint=null}={}) {
   const {width,height}=cameraCanvas,ctx=cameraCanvas.getContext("2d");
-  ctx.fillStyle=composition?"#aaabb0":"#24262b";
-  ctx.fillRect(0,0,width,height);
-  const camera=pvSample(scene.camera,tick),toCamera=pvCamera(camera);
+  if (!transparent) {
+    ctx.fillStyle=composition?"#aaabb0":"#24262b";
+    ctx.fillRect(0,0,width,height);
+  }
+  const toCamera=pvCamera(camera);
   const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
   const project=([x,y,z])=>[width/2+focal*x/z,height/2-focal*y/z];
   for (let o=-16;!composition&&o<=16;o++) for (const [from,to] of [[[o,0,-16],[o,0,16]],[[-16,0,o],[16,0,o]]]) {
@@ -149,8 +151,8 @@ function pvPaint(cameraCanvas,scene,tick,active,{composition=false}={}) {
   }
   const faces=[], lighting=pvLightSetup(scene.lighting);
   for (const item of scene.objects) {
-    const pose=pvSample(item.keys,tick),a=pose.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-    for (const [verts,light] of pvFaces(item)) {
+    const pose=pvObjectAt(scene,item,tick),a=pose.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    for (const [verts,light] of pvPosedFaces(item,tick)) {
       const world=pvWorldFace(verts,item,pose,c,s);
       const points=pvClip(world.map(toCamera));
       if (points.length>=3) {
@@ -161,13 +163,14 @@ function pvPaint(cameraCanvas,scene,tick,active,{composition=false}={}) {
   }
   faces.sort((a,b)=>b.depth-a.depth);
   for (const face of faces) {
-    pvPolygon(ctx,face.points,`rgb(${face.color.join(" ")})`,composition?null:face.selected?"#a5b8db":"#555861");
+    const color=tint?face.color.map((value,i)=>Math.round(value*tint[i])):face.color;
+    pvPolygon(ctx,face.points,`rgb(${color.join(" ")})`,composition?null:face.selected?"#a5b8db":"#555861");
   }
 }
 
 function pvPlan(scene,tick,width,height,active="camera",view) {
-  const camera=pvSample(scene.camera,tick);
-  const objects=scene.objects.map(item=>({...item,...pvSample(item.keys,tick)}));
+  const camera=pvCameraAt(scene,tick);
+  const objects=scene.objects.map(item=>({...item,...pvObjectAt(scene,item,tick)}));
   const track=scene.objects.find(item=>item.id===active)?.keys || scene.camera;
   const extent=Math.max(6,...objects.map(o=>Math.max(Math.abs(o.x)+o.width,Math.abs(o.z)+o.depth)),
     Math.abs(camera.x)+1,Math.abs(camera.z)+1,...track.map(key=>Math.max(Math.abs(key.x),Math.abs(key.z))+1));
@@ -181,7 +184,7 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
   const {width,height}=canvas,ctx=canvas.getContext("2d");
   ctx.fillStyle="#24262b";
   ctx.fillRect(0,0,width,height);
-  const {point,extent,scale}=layout, camera=pvSample(scene.camera,tick);
+  const {point,extent,scale}=layout, camera=pvCameraAt(scene,tick);
   const bounds=Math.ceil(extent);
   const step=gridSnap && scale*gridSnap>=9 ? gridSnap : 1;
   const from=layout.world(0,0), to=layout.world(width,height);
@@ -202,7 +205,7 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
   pvLine(ctx,point(camera.x,camera.z),point(camera.tx,camera.tz),"#8b9bbb");
   const labels=[];
   for (const item of scene.objects) {
-    const o={...item,...pvSample(item.keys,tick)},a=o.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const o={...item,...pvObjectAt(scene,item,tick)},a=o.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const vertices=o.shape==="column" ? Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]) :
       [[-1,-1],[1,-1],[1,1],[-1,1]];
     const points=vertices.map(([dx,dz])=>point(o.x+(dx*o.width*c-dz*o.depth*s)/2,o.z+(dx*o.width*s+dz*o.depth*c)/2));

@@ -46,6 +46,18 @@ function initPrevis() {
       <div class="pv-controls pv-timeline"><button type="button" data-pv-play>播放</button>
         <input type="range" min="0" max="96" step="1" data-pv-scrub aria-label="预演时间轴">
         <output data-pv-time></output></div>
+      <details class="pv-review" data-pv-review>
+        <summary>关键帧与构图对照</summary>
+        <div class="pv-review-frames">${["首帧","中帧","尾帧"].map((label,index)=>
+          `<button type="button" data-pv-review-jump="${index}"><canvas></canvas><span>${label} <time></time></span></button>`).join("")}</div>
+        <label class="pv-review-option"><input type="checkbox" data-pv-review-onion>显示首尾帧叠影</label>
+        <canvas data-pv-onion-view hidden></canvas>
+        <label class="pv-review-option">生成关键帧<select data-pv-review-image></select></label>
+        <div data-pv-review-result hidden><p data-pv-review-source></p>
+          <div class="pv-review-pair"><figure><figcaption>白模构图</figcaption><canvas data-pv-review-blockout></canvas></figure>
+            <figure><figcaption>生成关键帧</figcaption><img data-pv-review-generated alt="生成关键帧"></figure></div>
+        </div>
+      </details>
       <div class="pv-controls pv-variants" role="group" aria-label="白模构图方案">
         <div class="pv-views"><button type="button" data-pv-variant="A" aria-pressed="true">方案 A</button>
           <button type="button" data-pv-variant="B" aria-pressed="false">方案 B</button></div>
@@ -82,6 +94,9 @@ function initPrevis() {
             <button type="button" data-pv-placement-undo>撤销上次摆位</button>
           </div>
           <label class="pv-wide pv-group-name" hidden>组合名<input maxlength="40" data-pv-group-name></label>
+          <label class="pv-wide pv-group-name">摆位范围<select data-pv-placement-scope>
+            <option value="current">只改当前帧</option><option value="after">从此帧起</option><option value="whole">整镜一起改</option>
+          </select></label>
         </div>
         <label class="pv-wide">轨道<select data-pv-track></select></label>
         <div class="pv-controls"><select data-pv-add-kind aria-label="新增物体类型">${Object.entries(PV_SHAPES).map(([shape,label])=>`<option value="${shape}">${label}</option>`).join("")}</select>
@@ -90,6 +105,26 @@ function initPrevis() {
         <label class="pv-wide" hidden>物体名<input maxlength="40" data-pv-name></label>
         <label class="pv-wide" data-pv-shape hidden>形状<select data-pv-kind>${Object.entries(PV_SHAPES).map(([shape,label])=>`<option value="${shape}">${label}</option>`).join("")}</select></label>
         <div class="pv-fields">${params}</div>
+        <details class="pv-acting" data-pv-acting-pose hidden><summary>角色姿势和接触点</summary>
+          <div class="pv-controls"><select data-pv-stance aria-label="角色姿势">
+            <option value="stand">站立</option><option value="sit">坐下</option><option value="reach">伸手</option>
+            <option value="hold">握住</option><option value="bend">弯腰</option></select>
+            <button type="button" data-pv-set-stance data-pv-acting-edit>应用姿势</button></div>
+          <label class="pv-wide">手脚目标<select data-pv-joint>${Object.entries(PV_JOINT_LABELS).map(([key,label])=>
+            `<option value="${key}">${label}</option>`).join("")}</select></label>
+          <div class="pv-fields"><label>X<input type="number" step=".01" data-pv-contact="x"></label>
+            <label>高度<input type="number" step=".01" data-pv-contact="y"></label>
+            <label>Z<input type="number" step=".01" data-pv-contact="z"></label></div>
+          <div class="pv-controls"><button type="button" data-pv-set-contact data-pv-acting-edit>设置接触点</button>
+            <button type="button" data-pv-pick-contact data-pv-acting-edit aria-pressed="false">俯视图点选</button></div>
+        </details>
+        <details class="pv-acting" data-pv-acting-prop hidden><summary>道具绑定与交接</summary>
+          <label class="pv-wide">持有角色<select data-pv-carrier></select></label>
+          <label class="pv-wide">跟随手部<select data-pv-carrier-joint><option value="leftHand">左手</option><option value="rightHand">右手</option></select></label>
+          <div class="pv-controls"><button type="button" data-pv-bind>此帧绑定或交接</button>
+            <button type="button" data-pv-release>此帧放手</button><button type="button" data-pv-clear-attachment>移除此帧事件</button></div>
+          <div class="pv-keys" data-pv-attachment-events></div>
+        </details>
         <div class="pv-controls"><button type="button" data-pv-key-add>添加关键帧</button><button type="button" data-pv-key-delete>移除此帧</button>
           <label>过渡<select data-pv-ease><option value="linear">匀速</option><option value="smooth">平滑</option><option value="cut">硬切</option></select></label></div>
         <div class="pv-controls pv-cut-tools" data-pv-cut-tools>
@@ -161,6 +196,17 @@ function initPrevis() {
   on("[data-pv-close]","onclick",()=>closePrevis());
   on("[data-pv-discard]","onclick",()=>closePrevis(true));
   on("[data-pv-play]","onclick",pvPlayback);
+  on("[data-pv-review]","ontoggle",pvRefreshReview);
+  on("[data-pv-review-onion]","onchange",pvRefreshReview);
+  on("[data-pv-review-image]","onchange",(E,ev)=>{E.reviewImage=ev.target.value;pvRefreshReview(E);});
+  on("[data-pv-placement-scope]","onchange",(E,ev)=>{pvEndDrag(E,false);E.placementScope=ev.target.value;});
+  on("[data-pv-set-stance]","onclick",pvSetStance);
+  on("[data-pv-acting-pose]","ontoggle",pvFrame);
+  on("[data-pv-joint]","onchange",E=>{pvRefreshActing(E);pvFrame(E);});
+  on("[data-pv-set-contact]","onclick",E=>pvSetContact(E));
+  on("[data-pv-pick-contact]","onclick",pvPickContact);
+  for (const [selector,action] of [["bind","bind"],["release","release"],["clear-attachment","clear"]])
+    on(`[data-pv-${selector}]`,"onclick",E=>pvEditAttachment(E,action));
   on("[data-pv-frame-canvas]","onclick",E=>pvExportFrame(E,false));
   on("[data-pv-update-frame]","onclick",pvUpdateEditedFrame);
   on("[data-pv-retry-save]","onclick",pvRetryFrameSave);
@@ -192,7 +238,7 @@ function initPrevis() {
     ev.target.value="";
     void pvImportModel(E,files);
   });
-  on("[data-pv-scrub]","oninput",(E,ev)=>{pvPause(E);E.tick=Number(ev.target.value);pvRefreshFields(E);pvFrame(E);});
+  on("[data-pv-scrub]","oninput",(E,ev)=>pvGoToTick(E,Number(ev.target.value)));
   on("[data-pv-track]","onchange",(E,ev)=>{pvPause(E);pvSelectObject(E,ev.target.value);pvRefreshTrack(E);});
   for (const view of $$("[data-pv-view]",panel)) on(`[data-pv-view="${view.dataset.pvView}"]`,"onclick",E=>pvSetView(E,view.dataset.pvView));
   on("[data-pv-aspect]","onchange",(E,ev)=>{E.scene.aspect=ev.target.value;pvFrame(E);});
@@ -220,6 +266,7 @@ function initPrevis() {
         const atEnd=pvSample(track,end), keep=track.filter(k=>k.t<end);
         track.splice(0,track.length,...keep,{...atEnd,t:end});
       }
+      pvTrimActing(E.scene,end);
       E.tick=Math.min(E.tick,end);
     }
     ev.target.value=E.scene.duration;
@@ -240,6 +287,7 @@ function initPrevis() {
     if (!pvActive(E) || pvActive(E).locked) return;
     pvPause(E);
     E.scene.objects=E.scene.objects.filter(o=>o.id!==E.active);
+    pvForgetCarrier(E.scene,E.active);
     pvTidyGroups(E);
     pvSelectObject(E,"camera");pvRefreshTrack(E);
   });
@@ -249,7 +297,12 @@ function initPrevis() {
     pvRefreshTrack(E);
   });
   on("[data-pv-kind]","onchange",(E,ev)=>{
-    const item=pvActive(E);if(item && !item.locked)item.shape=ev.target.value;pvFrame(E);
+    const item=pvActive(E);
+    if (!item || item.locked) return;
+    item.shape=ev.target.value;
+    if (item.shape==="figure") delete item.attachments;
+    else { delete item.stances; pvForgetCarrier(E.scene,item.id); }
+    pvRefreshTrack(E);
   });
   on("[data-pv-key-add]","onclick",E=>{pvPause(E);pvChangePose(E,{});});
   on("[data-pv-key-delete]","onclick",E=>{
@@ -307,8 +360,9 @@ function initPrevis() {
         const item=pvActive(E);
         if (item && !item.locked) item[key]=value;
         pvFrame(E);
-      } else if (!pvChangePose(E,{[key]:value})) pvStatus("这条轨道已达到 32 个关键帧。");
-      field.value=value;
+      } else if (["x","y","z"].includes(key)) pvSetPlacementField(E,key,value);
+      else if (!pvChangePose(E,{[key]:value})) pvStatus("这条轨道已达到 32 个关键帧。");
+      field.value=field.dataset.owner!=="size"?Number(pvCurrentPlacement(E)[key].toFixed(2)):value;
     };
   }
 }

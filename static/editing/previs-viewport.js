@@ -80,8 +80,15 @@ function pvFrame(E) {
     pvElement('[data-pv-plan-scale="out"]').disabled=zoom<=1;
     pvElement('[data-pv-plan-scale="in"]').disabled=zoom>=PV_PLAN_ZOOM_MAX;
     pvElement("[data-pv-plan-pan]").setAttribute("aria-pressed",String(!!E.planPanMode));
-    pvPaintPlan(canvas,E.scene,E.tick,E.active,E.drag?.layout??pvPlanForEditor(E,canvas),E.route,
+    const layout=E.drag?.layout??pvPlanForEditor(E,canvas);
+    pvPaintPlan(canvas,E.scene,E.tick,E.active,layout,E.route,
       new Set(pvMembers(E).map(item=>item.id)),E.gridSnap?PV_SNAP_STEP:null);
+    const handle=pvContactHandle(E,layout);
+    if (handle) {
+      const [px,py]=handle.point, ctx=canvas.getContext("2d");
+      pvLine(ctx,[px-8,py],[px+8,py],"#ffd385");
+      pvLine(ctx,[px,py-8],[px,py+8],"#ffd385");
+    }
     const monitor=$("canvas",preview);
     const w=Math.round(width/2), h=Math.round(height/2);
     if (monitor.width!==w || monitor.height!==h) { monitor.width=w; monitor.height=h; }
@@ -93,6 +100,7 @@ function pvFrame(E) {
   const scrub=pvElement("[data-pv-scrub]");
   scrub.max=E.scene.duration*PV_FPS;
   scrub.value=E.tick;
+  pvRefreshReview(E);
 }
 
 function pvSetView(E,view) {
@@ -100,18 +108,18 @@ function pvSetView(E,view) {
   E.view=view;
   if (view==="free") {
     pvPause(E);
-    if (!E.freeView) E.freeView=pvSample(E.scene.camera,E.tick);
+    if (!E.freeView) E.freeView=pvCameraAt(E.scene,E.tick);
     pvElement("[data-pv-viewport]").focus();
   }
   pvFrame(E);
 }
 
 function pvFreeScene(E) {
-  return {...E.scene,camera:[E.freeView]};
+  return {...E.scene,camera:[E.freeView],cameraShifts:undefined};
 }
 
 function pvResetFreeView(E) {
-  E.freeView=pvSample(E.scene.camera,E.tick);
+  E.freeView=pvCameraAt(E.scene,E.tick);
   pvFrame(E);
 }
 
@@ -149,6 +157,8 @@ function pvAdoptFreeView(E) {
     pvStatus("视线超出机位可记录范围，请向场景内部移动后再设为机位。");return;
   }
   pvSelectObject(E,"camera");
+  const raw=pvSample(E.scene.camera,E.tick),displayed=pvCameraAt(E.scene,E.tick);
+  for (const axis of ["x","y","z"]) pose[axis]-=displayed[axis]-raw[axis];
   if(!pvChangePose(E,pose)){pvRefreshTrack(E);pvStatus("机位轨道已满，请移除一个关键帧后再试。");return;}
   pvSetView(E,"camera");
   pvElement('[data-pv-view="camera"]').focus();
@@ -164,11 +174,19 @@ function pvEndDrag(E,commit) {
   E.look=null;
   if (E.planPan && !commit) E.planView=E.planPan.before;
   E.planPan=null;
+  if (E.contactDrag) {
+    const {item,stances,before}=E.contactDrag;
+    E.contactDrag=null;
+    if (commit) pvRememberPlacement(E,before);
+    else if (stances) item.stances=stances;
+    else delete item.stances;
+    pvRefreshTrack(E);
+  }
   if (!E.drag) return;
   const {tracks,before}=E.drag;
   E.drag=null;
   if (commit) pvRememberPlacement(E,before);
-  else for (const entry of tracks) entry.track.splice(0,entry.track.length,...entry.before);
+  else pvRestorePlacement(tracks);
   pvRefreshTrack(E);
 }
 
@@ -181,7 +199,7 @@ function pvBindCanvas(canvas) {
   },{passive:false});
   canvas.onpointerdown=ev=>{
     const E=PV.editor;
-    if (!E || E.sending || E.guideBatch || E.drag || E.look || E.planPan || ev.isPrimary===false) return;
+    if (!E || E.sending || E.guideBatch || E.drag || E.contactDrag || E.look || E.planPan || ev.isPrimary===false) return;
     if (E.view==="plan" && (ev.button===1 || ev.button===0 && (ev.altKey || E.planPanMode))) {
       ev.preventDefault();
       pvPause(E);
@@ -202,6 +220,17 @@ function pvBindCanvas(canvas) {
     const layout=pvPlanForEditor(E,canvas);
     const bounds=canvas.getBoundingClientRect(), point=pvPointer(canvas,ev,bounds);
     const [x,z]=layout.world(...point);
+    if (E.contactPick?.id===E.active) {
+      const y=pvElement('[data-pv-contact="y"]').valueAsNumber;
+      pvSetContact(E,[pvPosition(x),y,pvPosition(z)]);
+      return;
+    }
+    const handle=pvContactHandle(E,layout);
+    if (handle && Math.hypot(point[0]-handle.point[0],point[1]-handle.point[1])<=10) {
+      E.contactDrag={...handle,id:ev.pointerId,layout,bounds,before:JSON.stringify(E.scene),stances:handle.item.stances};
+      canvas.setPointerCapture?.(ev.pointerId);
+      return;
+    }
     if (E.route) {
       const item=E.scene.objects.find(o=>o.id===E.route.id), points=E.route.points;
       if (!item || E.route.pending || points.length>=31) return;
@@ -231,7 +260,7 @@ function pvBindCanvas(canvas) {
     else E.active=chosen.id;
     const tracks=pvPlacementTracks(E);
     if (!tracks.length) { pvRefreshTrack(E); return; }
-    E.drag={layout,bounds,tracks,before:JSON.stringify(E.scene),id:ev.pointerId,start:point,anchor:chosen,
+    E.drag={layout,bounds,tracks,before:JSON.stringify(E.scene),id:ev.pointerId,start:point,anchor:chosen,scope:E.placementScope,
       dx:x-chosen.x,dz:z-chosen.z};
     canvas.focus();
     canvas.setPointerCapture?.(ev.pointerId);
@@ -240,6 +269,12 @@ function pvBindCanvas(canvas) {
   canvas.onpointermove=ev=>{
     const E=PV.editor,drag=E?.drag;
     if(E?.sending || E?.guideBatch)return;
+    if (E?.contactDrag?.id===ev.pointerId) {
+      const {layout,bounds,height}=E.contactDrag;
+      const [x,z]=layout.world(...pvPointer(canvas,ev,bounds));
+      pvSetContact(E,[pvPosition(x),height,pvPosition(z)],true);
+      return;
+    }
     if (E?.planPan && E.planPan.id===ev.pointerId) {
       const {before,point:[x,y],scale}=E.planPan;
       const [px,py]=pvPointer(canvas,ev);
@@ -260,13 +295,14 @@ function pvBindCanvas(canvas) {
     const snap=value=>E.gridSnap?Math.round(value/PV_SNAP_STEP)*PV_SNAP_STEP:value;
     const {anchor}=drag;
     drag.moved=true;
-    if (pvTranslatePlacement(E,drag.tracks,{x:snap(x-drag.dx)-anchor.x,z:snap(z-drag.dz)-anchor.z})) pvFrame(E);
+    if (pvTranslatePlacement(E,drag.tracks,{x:snap(x-drag.dx)-anchor.x,z:snap(z-drag.dz)-anchor.z},drag.scope)) pvFrame(E);
   };
   const end=(ev,commit)=>{
     const E=PV.editor;
-    if (!E || (E.drag || E.look || E.planPan)?.id!==ev.pointerId) return;
+    if (!E || (E.drag || E.contactDrag || E.look || E.planPan)?.id!==ev.pointerId) return;
     pvEndDrag(E,commit);
     if (E.view!=="camera" && !commit) pvFrame(E);
+    else if (commit) pvRefreshReview(E);
   };
   canvas.onpointerup=ev=>end(ev,true);
   canvas.onpointercancel=canvas.onlostpointercapture=ev=>end(ev,false);

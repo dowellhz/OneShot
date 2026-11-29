@@ -29,13 +29,13 @@ function pvSelectVariant(E,side) {
 }
 
 function pvRefreshVariantScene(E) {
-  E.route=E.routeUndo=E.motionUndo=E.placementUndo=E.freeView=E.planView=null;
+  E.route=E.routeUndo=E.motionUndo=E.placementUndo=E.freeView=E.planView=E.contactPick=null;
   E.guideReview=null;
   E.modelImport=null;
   pvElement("[data-pv-import-model]").textContent=OneShotI18n.t("导入 3D 模型");
   pvElement("[data-pv-batch-panel]").hidden=true;
   E.tick=Math.min(E.tick,E.scene.duration*PV_FPS);
-  if (E.view==="free") E.freeView=pvSample(E.scene.camera,E.tick);
+  if (E.view==="free") E.freeView=pvCameraAt(E.scene,E.tick);
   if (!pvActive(E)) pvSelectObject(E,"camera");
   else pvSelectObject(E,E.active);
   pvElement("[data-pv-duration]").value=E.scene.duration;

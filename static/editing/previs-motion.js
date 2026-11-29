@@ -14,7 +14,7 @@ function pvRoutePlan(route) {
 
 function pvRefreshRoute(E) {
   const route=E.route, item=route && E.scene.objects.find(o=>o.id===route.id);
-  pvElement("[data-pv-route-start]").disabled=!!route || !pvActive(E) || pvActive(E).locked || E.tick>=E.scene.duration*PV_FPS;
+  pvElement("[data-pv-route-start]").disabled=!!route || !pvActive(E) || !pvCanMoveItem(E,pvActive(E)) || E.tick>=E.scene.duration*PV_FPS;
   pvElement("[data-pv-route-tools]").hidden=!route;
   const undo=E.routeUndo, changed=undo && E.scene.objects.find(o=>o.id===undo.id)?.keys;
   pvElement("[data-pv-route-undo]").disabled=!changed || undo.applied!==JSON.stringify(changed) || !!route ||
@@ -31,7 +31,7 @@ function pvRefreshRoute(E) {
 
 function pvStartRoute(E) {
   const item=pvActive(E);
-  if (!item || item.locked || E.route || E.tick>=E.scene.duration*PV_FPS) return;
+  if (!item || !pvCanMoveItem(E,item) || E.route || E.tick>=E.scene.duration*PV_FPS) return;
   pvPause(E);
   E.route={id:item.id,start:E.tick,points:[]};
   pvElement("[data-pv-route-end]").value=E.scene.duration;

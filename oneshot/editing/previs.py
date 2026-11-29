@@ -5,7 +5,7 @@ import re
 
 from PIL import Image, ImageDraw
 
-from oneshot.editing import render
+from oneshot.editing import previs_acting, render
 
 ASPECTS = {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (720, 720)}
 MAX_SECONDS = 14
@@ -92,6 +92,7 @@ def validate(value):
                                      "tone":tone}
         except ValueError:
             raise ValueError("白模灯光设置超出范围或缺少参数") from None
+    previs_acting.validate(scene, value, frames, bounded)
     return scene
 
 
@@ -127,7 +128,7 @@ def camera_motion(scene, plan):
         actor = next((item for item in scene["objects"] if item["id"] == plan.get("target")),None)
         if actor is None:
             raise ValueError("请选择要跟拍的物体")
-        generated = follow_camera(pose,actor,start,end,ease_in)
+        generated = follow_camera(pose,scene,actor,start,end,ease_in)
     else:
         generated = move_camera(pose,mode,plan.get("amount"),start,end,ease_in)
     combined = keys_before + generated + keys_after
@@ -136,14 +137,16 @@ def camera_motion(scene, plan):
     return keys(combined, CAMERA_FIELDS, limit)
 
 
-def follow_camera(pose, actor, start, end, ease_in):
+def follow_camera(pose, scene, actor, start, end, ease_in):
     track = actor["keys"]
-    base = sample(track,start,POSE_FIELDS)
+    base = previs_acting.object_at(scene, actor, start, sample, POSE_FIELDS)
     target_height = actor["height"] * .6
-    ticks = [start, *(key["t"] for key in track if start < key["t"] < end), end]
+    transitions = [event["t"] for event in (*actor.get("shifts", ()), *actor.get("attachments", ()))]
+    ticks = sorted({start, end, *(key["t"] for key in track if start < key["t"] < end),
+                    *(tick for change in transitions for tick in (change-1, change) if start < tick < end)})
     result = []
     for tick in ticks:
-        position = sample(track,tick,POSE_FIELDS)
+        position = previs_acting.object_at(scene, actor, tick, sample, POSE_FIELDS)
         ease = ease_in if tick == start else next((key["ease"] for key in track if key["t"] >= tick),"linear")
         result.append({**pose,"t":tick,"ease":ease,
                        **{axis:pose[axis]+position[axis]-base[axis] for axis in ("x","y","z")},
@@ -329,7 +332,7 @@ def paint(scene, tick, width, height, meshes=None):
         meshes = {item["id"]:mesh_faces(item["triangles"]) for item in scene["objects"] if item["shape"] == "mesh"}
     image = Image.new("RGB", (width, height), "#24262b")
     draw = ImageDraw.Draw(image)
-    camera = sample(scene["camera"], tick, CAMERA_FIELDS)
+    camera = previs_acting.translated(sample, scene["camera"], CAMERA_FIELDS, tick, scene.get("cameraShifts", ()))
     transform = view(camera)
     focal = height / (2 * tan(radians(camera["fov"]) / 2))
 
@@ -350,10 +353,12 @@ def paint(scene, tick, width, height, meshes=None):
 
     faces, lighting = [], light_setup(scene.get("lighting"))
     for item in scene["objects"]:
-        pose = sample(item["keys"], tick, POSE_FIELDS)
+        pose = previs_acting.object_at(scene, item, tick, sample, POSE_FIELDS)
         a = radians(pose["yaw"])
         c, s = cos(a), sin(a)
         geometry = meshes[item["id"]] if item["shape"] == "mesh" else MESHES[item["shape"]]
+        if item.get("stances"):
+            geometry = previs_acting.figure_faces(item, tick, box, unit, cross)
         for vertices, light in geometry:
             world = [(pose["x"] + x*item["width"]*c - z*item["depth"]*s,
                       pose["y"] + y*item["height"],

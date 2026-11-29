@@ -51,11 +51,11 @@ function pvUsableScene(scene) {
   return !!scene && usableLight && Number.isInteger(scene.duration) && scene.duration>=2 && scene.duration<=14 && !!PV_SIZE[scene.aspect] &&
     trackValid(scene.camera,PV_PARAMS.camera) && Array.isArray(scene.objects) && scene.objects.every(o=>
       o && o.id!=="camera" && validShape(o) && PV_PARAMS.size.every(([p])=>Number.isFinite(o[p])) && trackValid(o.keys,PV_PARAMS.object)) &&
-    pvUsableGroups(scene.groups,scene.objects);
+    pvUsableGroups(scene.groups,scene.objects) && pvUsableActing(scene);
 }
 
 function pvRefreshFields(E) {
-  const item=pvActive(E), pose=pvSample(pvTrack(E),E.tick);
+  const item=pvActive(E), pose=pvCurrentPlacement(E,item);
   for (const field of $$("[data-pv-param]",$("#previsEditor"))) {
     const owner=field.dataset.owner, key=field.dataset.pvParam;
     field.closest("label").hidden=item ? owner==="camera" : owner!=="camera";
@@ -82,10 +82,12 @@ function pvRefreshFields(E) {
     for (const selector of ["[data-pv-name]","[data-pv-kind]","[data-pv-delete-object]","[data-pv-key-add]","[data-pv-key-delete]","[data-pv-ease]"])
       pvElement(selector).disabled=true;
   } else {
-    for (const field of $$("[data-pv-param]",$("#previsEditor"))) field.disabled=false;
+    for (const field of $$("[data-pv-param]",$("#previsEditor")))
+      field.disabled=field.dataset.owner==="object" && !pvCanMoveItem(E,item);
     for (const selector of ["[data-pv-name]","[data-pv-kind]","[data-pv-delete-object]"]) pvElement(selector).disabled=false;
   }
   pvRefreshPlacement(E);
+  pvRefreshActing(E);
   pvRefreshMotion(E);
   pvRefreshRoute(E);
   for (const b of $$("[data-pv-at]",$("#previsEditor"))) b.setAttribute("aria-pressed",String(Number(b.dataset.pvAt)===E.tick));
@@ -110,7 +112,7 @@ function pvRefreshTrack(E) {
     b.textContent=pvTime(key.t)+(key.ease==="cut"?" · 硬切":"");
     b.toggleAttribute("data-pv-cut",key.ease==="cut");
     b.dataset.pvAt=key.t;
-    b.onclick=()=>{pvPause(E);E.tick=key.t;pvRefreshFields(E);pvFrame(E);};
+    b.onclick=()=>{if (!E.sending && !E.guideBatch) pvGoToTick(E,key.t);};
     return b;
   }));
   pvRefreshObjects(E);
@@ -173,6 +175,7 @@ function pvPause(E) {
   cancelAnimationFrame(E.animation);
   pvElement("[data-pv-play]").textContent=OneShotI18n.t("播放");
   pvRefreshFields(E);
+  pvRefreshReview(E);
 }
 
 function pvPlayback(E) {
@@ -223,6 +226,9 @@ function openPrevis(n,{tick:frameTick,frameTarget}={}) {
   pvElement("[data-pv-shot-range]").selectedIndex=-1;
   pvElement("[data-pv-motion]").open=false;
   pvElement("[data-pv-lighting]").open=false;
+  pvElement("[data-pv-review]").open=false;
+  pvElement("[data-pv-review-onion]").checked=false;
+  pvElement("[data-pv-placement-scope]").value="current";
   pvElement("[data-pv-motion-mode]").value="push";
   pvElement("[data-pv-motion-end]").value=scene.duration;
   pvElement("[data-pv-motion-amount]").value="1";

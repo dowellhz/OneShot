@@ -161,6 +161,31 @@ def browser_test(site, driver_url, chrome):
             assert js("return !PV.editor.drag && JSON.stringify(PV.editor.scene.camera)===arguments[0];", before)
         click('[data-pv-plan-fit]')
         assert js("return pvElement('[data-pv-plan-zoom]').textContent==='100%';")
+        js("""const make=(id,shape,x,h)=>({id,label:id,shape,width:.8,height:h,depth:.6,
+          keys:[{t:0,x,y:0,z:0,yaw:0,ease:'linear'}]});
+          PV.editor.scene.objects=[make('mother','figure',-1,1.8),make('father','figure',1.2,1.8),make('straw','box',2,.3)];
+          pvRefreshTrack(PV.editor);""")
+        click('[data-pv-object-id="mother"]')
+        click('[data-pv-acting-pose] summary')
+        a,b = js("""const c=pvElement('[data-pv-viewport]'), E=PV.editor;
+          c.scrollIntoView({block:'center'});
+          const r=c.getBoundingClientRect(),layout=pvPlanForEditor(E,c);
+          const {point:[px,py]}=pvContactHandle(E,layout), [x,z]=layout.world(px,py);
+          return [[px,py],layout.point(x+.22,z+.35)].map(([x,y])=>
+            [Math.round(r.left+x*r.width/c.width),Math.round(r.top+y*r.height/c.height)]);""")
+        pointer(move(*a),{"type":"pointerDown","button":0},move(*b),{"type":"pointerUp","button":0})
+        assert js("return pvActive(PV.editor).stances?.some(key=>key.t===38);")
+        click('[data-pv-object-id="straw"]')
+        click('[data-pv-acting-prop] summary')
+        click('[data-pv-bind]')
+        js("pvGoToTick(PV.editor,54);pvElement('[data-pv-carrier]').value='father';")
+        click('[data-pv-bind]')
+        assert js("""const E=PV.editor,item=pvActive(E);
+          return item.attachments.map(e=>e.actor).join(',')==='mother,father' &&
+            pvObjectAt(E.scene,item,54).x-pvObjectAt(E.scene,item,53).x>1;""")
+        click('[data-pv-review] summary')
+        assert js("return $$('[data-pv-review-jump] time').every(t=>!!t.textContent);")
+        js("pvGoToTick(PV.editor,38);pvSelectObject(PV.editor,'camera');pvRefreshTrack(PV.editor);")
         click('[data-pv-variant-copy]')
         assert js("return PV.editor.variant==='B' && pvElement('[data-pv-update-frame]').disabled;")
         js("pvChangePose(PV.editor,{x:4});")
@@ -171,12 +196,13 @@ def browser_test(site, driver_url, chrome):
         assert js("""const frame=node('frame'), updated=curV(frame);
             const {previs,previs_alternate:alternate}=PV.editor.n.data;
             return updated.previs_frame.tick===38 && updated.ref===frame.data.previs_composition.ref &&
-                pvSample(previs.camera,38).x===4 && pvSample(alternate.camera,38).x===5;""")
+                pvSample(previs.camera,38).x===4 && pvSample(alternate.camera,38).x===5 &&
+                previs.objects[2].attachments.length===2;""")
         click("[data-pv-close]")
         js("const n=node('frame');n.job={ids:['lost-browser-job'],t0:Date.now()};renderJob(n);void poll();")
         wait(lambda: js("""return !node('frame').job &&
             $('.errbox',els.get('frame')).textContent.includes('任务已不可用');"""))
-        print("Chromium passed: overlapping prompt, zoomed keyframe dragging, composition update, and missing job recovery.")
+        print("Chromium passed: prompt, zoomed dragging, contact handles, handover, review, and keyframe update.")
     finally:
         if session:
             driver("/session/" + session, method="DELETE")
