@@ -177,17 +177,20 @@ function pvPlan(scene,tick,width,height,active="camera",view) {
     world:(x,y)=>[centerX+(x-width/2)/scale,centerZ+(y-height/2)/scale]};
 }
 
-function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.width,canvas.height,active),route=null) {
+function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.width,canvas.height,active),route=null,selected=new Set([active]),gridSnap=null) {
   const {width,height}=canvas,ctx=canvas.getContext("2d");
   ctx.fillStyle="#24262b";
   ctx.fillRect(0,0,width,height);
   const {point,extent,scale}=layout, camera=pvSample(scene.camera,tick);
   const bounds=Math.ceil(extent);
-  for (let i=-bounds;i<=bounds;i++) {
-    const color=i?"#3c3e44":"#64666c";
-    pvLine(ctx,point(i,-bounds),point(i,bounds),color);
-    pvLine(ctx,point(-bounds,i),point(bounds,i),color);
-  }
+  const step=gridSnap && scale*gridSnap>=9 ? gridSnap : 1;
+  const from=layout.world(0,0), to=layout.world(width,height);
+  const lines=(axis,draw)=>{
+    const lower=Math.max(-bounds,Math.ceil(from[axis]/step)*step), upper=Math.min(bounds,to[axis]);
+    for (let i=lower;i<=upper;i+=step) draw(i,i===0?"#64666c":Number.isInteger(i)?"#3c3e44":"#303239");
+  };
+  lines(0,(i,color)=>pvLine(ctx,point(i,-bounds),point(i,bounds),color));
+  lines(1,(i,color)=>pvLine(ctx,point(-bounds,i),point(bounds,i),color));
   const item=scene.objects.find(o=>o.id===(route?.id ?? active));
   const track=item?.keys || scene.camera;
   const points=route && item ? [pvSample(track,route.start),...route.points] : track;
@@ -203,7 +206,7 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
     const vertices=o.shape==="column" ? Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]) :
       [[-1,-1],[1,-1],[1,1],[-1,1]];
     const points=vertices.map(([dx,dz])=>point(o.x+(dx*o.width*c-dz*o.depth*s)/2,o.z+(dx*o.width*s+dz*o.depth*c)/2));
-    pvPolygon(ctx,points,o.id===active?"#9eb7df":"#a7a8ae","#575a65");
+    pvPolygon(ctx,points,selected.has(o.id)?"#9eb7df":"#a7a8ae","#575a65");
     labels.push({id:o.id,text:o.label,at:point(o.x,o.z-o.depth/2-8/scale)});
   }
   const [x,y]=point(camera.x,camera.z);

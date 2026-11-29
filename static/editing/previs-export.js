@@ -5,12 +5,13 @@ function pvUpdateRenderState(n) {
   if (!E || E.n!==n) return;
   const submit=pvElement("[data-pv-render]");
   const busy=E.sending || !!E.guideBatch;
-  submit.disabled=busy || !!n.job;
+  const alternate=E.variant==="B";
+  submit.disabled=busy || !!n.job || alternate;
   submit.textContent=n.job?"渲染中…":"渲染预演";
   const use=pvElement("[data-pv-use]");
   const version=curV(n);
   use.hidden=version?.source!=="previs";
-  use.disabled=busy || !pvGuideAvailable(version);
+  use.disabled=busy || alternate || !pvGuideAvailable(version);
   use.title=use.disabled && !busy?"动作参考至少需要 2 秒":"";
   pvElement("[data-pv-render-shot]").disabled=submit.disabled;
   pvRefreshShotGuide(E,version);
@@ -20,7 +21,10 @@ function pvUpdateRenderState(n) {
   stop.hidden=!E.guideBatch;
   stop.disabled=!!E.guideBatch?.stopping;
   pvElement("[data-pv-close]").disabled=busy;
-  pvElement("[data-pv-update-frame]").disabled=!!E.frameSave;
+  pvElement("[data-pv-update-frame]").disabled=!!E.frameSave || alternate;
+  for (const selector of ["[data-pv-frame-canvas]","[data-pv-storyboard]","[data-pv-free-capture]"])
+    pvElement(selector).disabled=alternate;
+  pvRefreshVariant(E);
   pvElement("fieldset").disabled=busy;
 }
 
@@ -36,18 +40,19 @@ function pvSyncBoard() {
   const E=PV.editor;
   if (!E || E.sending) return;
   if (!pvValidNode(E) || !pvUsableScene(E.n.data.previs)) { closePrevis(true); return; }
-  const incoming=JSON.stringify(E.n.data.previs);
-  if (incoming!==E.savedScene && JSON.stringify(E.scene)===E.savedScene) {
+  const incoming=JSON.stringify(E.n.data.previs), alternate=JSON.stringify(E.n.data.previs_alternate??null);
+  const {a,b}=pvVariantScenes(E);
+  if ((incoming!==E.savedScene || alternate!==E.savedAlternate) && JSON.stringify(a)===E.savedScene &&
+      JSON.stringify(b??null)===E.savedAlternate) {
     pvPause(E);
     pvEndDrag(E,false);
     E.scene=structuredClone(E.n.data.previs);
+    E.otherScene=structuredClone(pvReadAlternate(E.n));
+    if (E.variant==="B" && E.otherScene) [E.scene,E.otherScene]=[E.otherScene,E.scene];
+    else E.variant="A";
     E.savedScene=incoming;
-    E.tick=Math.min(E.tick,E.scene.duration*PV_FPS);
-    if (!pvActive(E)) E.active="camera";
-    pvElement("[data-pv-duration]").value=E.scene.duration;
-    pvElement("[data-pv-aspect]").value=E.scene.aspect;
-    pvRefreshLighting(E);
-    pvRefreshTrack(E);
+    E.savedAlternate=alternate;
+    pvRefreshVariantScene(E);
   }
   pvElement("[data-pv-heading]").textContent=E.n.name;
   pvUpdateRenderState(E.n);
@@ -75,6 +80,7 @@ function pvDownloadScene(E) {
 
 async function pvExportFrame(E, download, free=false) {
   if (!pvValidNode(E) || E.sending || free && (E.view!=="free" || !E.freeView)) return;
+  if (!download && !pvRequirePrimary(E)) return;
   pvPause(E);
   if (!download && !pvCommit(E)) return;
   const tick=E.tick, time=pvTime(tick), board=B, savedScene=E.savedScene;
@@ -125,7 +131,7 @@ async function pvFramePng(scene,tick,options) {
 }
 
 async function pvUpdateEditedFrame(E) {
-  if (E.sending || !E.frameTarget) return;
+  if (E.sending || !E.frameTarget || !pvRequirePrimary(E)) return;
   const {image,version} = E.frameTarget, tick = E.tick;
   const board = B, composition = JSON.stringify(image.data.previs_composition);
   const current = () => PV.editor===E && B===board && pvValidNode(E) && node(image.id)===image &&
@@ -192,7 +198,7 @@ async function pvRetryFrameSave(E) {
 }
 
 async function pvExportStoryboard(E) {
-  if (!pvValidNode(E) || E.sending) return;
+  if (!pvValidNode(E) || E.sending || !pvRequirePrimary(E)) return;
   pvPause(E);
   if (!pvCommit(E)) return;
   const scene=structuredClone(E.scene), board=B, savedScene=E.savedScene;
@@ -238,7 +244,7 @@ async function pvExportStoryboard(E) {
 }
 
 async function pvRender(E,span=null) {
-  if (!pvValidNode(E) || E.sending || E.n.job) return;
+  if (!pvValidNode(E) || E.sending || E.n.job || !pvRequirePrimary(E)) return;
   pvPause(E);
   if (!pvCommit(E)) return;
   const scene=structuredClone(E.n.data.previs);

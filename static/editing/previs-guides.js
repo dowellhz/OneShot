@@ -130,6 +130,7 @@ function pvRefreshShotGuide(E,version) {
 }
 
 function pvAttachShotGuide(E) {
+  if (!pvRequirePrimary(E)) return;
   const version=curV(E.n), id=pvElement("[data-pv-guide-target]").value;
   if(!pvShotGuideTargets(E,version).has(id))return pvStatus("对应镜头已移除或正在生成，请重新核对");
   if(!closePrevis())return;
@@ -173,6 +174,7 @@ function pvDrawGuideBatch(rows) {
 }
 
 function pvPreviewGuideBatch(E) {
+  if (!pvRequirePrimary(E)) return;
   const panel=pvElement("[data-pv-batch-panel]"), choice=pvElement("[data-pv-batch-script]"), previous=choice.value;
   choice.replaceChildren(...pvGuideScripts(E).map(script=>new Option(script.name,script.id)));
   if([...choice.options].some(option=>option.value===previous))choice.value=previous;
@@ -184,7 +186,7 @@ function pvPreviewGuideBatch(E) {
 }
 
 async function pvRunGuideBatch(E) {
-  if(!pvValidNode(E) || E.n.job || E.guideBatch || !E.guideReview)return;
+  if(!pvValidNode(E) || E.n.job || E.guideBatch || !E.guideReview || !pvRequirePrimary(E))return;
   const {script:scriptId,scene,rows:planned}=E.guideReview;
   const review=pvGuideBatchPlan(E,node(scriptId));
   if(scene!==JSON.stringify(E.scene) || JSON.stringify(review)!==JSON.stringify(planned)){

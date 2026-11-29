@@ -161,10 +161,17 @@ def browser_test(site, driver_url, chrome):
             assert js("return !PV.editor.drag && JSON.stringify(PV.editor.scene.camera)===arguments[0];", before)
         click('[data-pv-plan-fit]')
         assert js("return pvElement('[data-pv-plan-zoom]').textContent==='100%';")
+        click('[data-pv-variant-copy]')
+        assert js("return PV.editor.variant==='B' && pvElement('[data-pv-update-frame]').disabled;")
+        js("pvChangePose(PV.editor,{x:4});")
+        click('[data-pv-variant-adopt]')
+        assert js("return PV.editor.variant==='A' && !pvElement('[data-pv-update-frame]').disabled;")
         click("[data-pv-update-frame]")
         wait(lambda: js("return !PV.editor.sending && node('frame').versions.length===2;"))
         assert js("""const frame=node('frame'), updated=curV(frame);
-            return updated.previs_frame.tick===38 && updated.ref===frame.data.previs_composition.ref;""")
+            const {previs,previs_alternate:alternate}=PV.editor.n.data;
+            return updated.previs_frame.tick===38 && updated.ref===frame.data.previs_composition.ref &&
+                pvSample(previs.camera,38).x===4 && pvSample(alternate.camera,38).x===5;""")
         click("[data-pv-close]")
         js("const n=node('frame');n.job={ids:['lost-browser-job'],t0:Date.now()};renderJob(n);void poll();")
         wait(lambda: js("""return !node('frame').job &&

@@ -10,6 +10,7 @@ const wizardMedia = require('./workspace/wizard-media.cjs');
 const screenplayWorkbench = require('./workspace/screenplay-workbench.cjs');
 const wizardProduction = require('./workspace/wizard-production.cjs');
 const wizardPrevis = require('./workspace/wizard-previs.cjs');
+const previsPlacement = require('./workspace/previs-placement-and-alternatives.cjs');
 const wizardCharacterReference = require('./workspace/wizard-character-reference.cjs');
 const wizardSuppliedAssets = require('./workspace/wizard-supplied-assets.cjs');
 const generationModelSettings = require('./workspace/version-generation-settings.cjs');
@@ -68,6 +69,7 @@ const scenarios = [
  imageReferenceRemoval,
  require('./workspace/storyboard-frame-follow.cjs'),
  require('./workspace/video-fullscreen-playback.cjs'),
+ previsPlacement,
 ];
 
 async function run() {
@@ -87,6 +89,7 @@ async function run() {
   await imageReferenceRemoval(workspace);
   await require('./workspace_localization.cjs')(workspace);
   await require('./workspace/storyboard-frame-follow.cjs')(workspace);
+  await previsPlacement(workspace);
   return;
  }
  const scenarioState = {};

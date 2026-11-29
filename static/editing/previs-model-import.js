@@ -27,7 +27,7 @@ async function pvImportModel(E,picked) {
     const id=newCanvasNodeId(), label=file.name.replace(/\.(gltf|glb)$/i,"").trim().slice(0,40)||"导入模型";
     E.scene.objects.push({id,label,shape:"mesh",triangles,width,height,depth,
       keys:[{t:0,x:0,y:0,z:0,yaw:0,ease:"linear"}]});
-    E.active=id;
+    pvSelectObject(E,id);
     pvRefreshTrack(E);
     pvStatus(`已导入 ${label} · ${triangles.length} 个三角面`);
   } catch(error) {

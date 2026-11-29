@@ -14,23 +14,24 @@ function pvRoutePlan(route) {
 
 function pvRefreshRoute(E) {
   const route=E.route, item=route && E.scene.objects.find(o=>o.id===route.id);
-  pvElement("[data-pv-route-start]").disabled=!!route || !pvActive(E) || E.tick>=E.scene.duration*PV_FPS;
+  pvElement("[data-pv-route-start]").disabled=!!route || !pvActive(E) || pvActive(E).locked || E.tick>=E.scene.duration*PV_FPS;
   pvElement("[data-pv-route-tools]").hidden=!route;
   const undo=E.routeUndo, changed=undo && E.scene.objects.find(o=>o.id===undo.id)?.keys;
-  pvElement("[data-pv-route-undo]").disabled=!changed || undo.applied!==JSON.stringify(changed) || !!route;
+  pvElement("[data-pv-route-undo]").disabled=!changed || undo.applied!==JSON.stringify(changed) || !!route ||
+    E.scene.objects.some(item=>item.id===undo?.id && item.locked);
   if (!route) return;
   const plan=pvRoutePlan(route);
   pvElement("[data-pv-route-end]").max=E.scene.duration;
   pvElement("[data-pv-route-info]").textContent=item?
     `${item.label} · ${pvTime(route.start)} 起 · 已选 ${route.points.length} 个路点`:"路线物体已移除";
-  pvElement("[data-pv-route-apply]").disabled=route.pending || !item || !route.points.length ||
+  pvElement("[data-pv-route-apply]").disabled=route.pending || !item || item.locked || !route.points.length ||
     !(route.start+route.points.length<=plan.end && plan.end<=E.scene.duration*PV_FPS);
   pvElement("[data-pv-route-pop]").disabled=route.pending || !route.points.length;
 }
 
 function pvStartRoute(E) {
   const item=pvActive(E);
-  if (!item || E.route || E.tick>=E.scene.duration*PV_FPS) return;
+  if (!item || item.locked || E.route || E.tick>=E.scene.duration*PV_FPS) return;
   pvPause(E);
   E.route={id:item.id,start:E.tick,points:[]};
   pvElement("[data-pv-route-end]").value=E.scene.duration;
@@ -57,7 +58,7 @@ async function pvApplyRoute(E) {
     E.routeUndo={id:item.id,previous:item.keys,applied:JSON.stringify(result.keys)};
     item.keys=result.keys;
     E.route=null;
-    E.active=item.id;
+    pvSelectObject(E,item.id);
     E.tick=route.start;
     pvRefreshTrack(E);
     pvStatus("路线已应用，可播放预览或逐帧调整。");
@@ -104,7 +105,7 @@ async function pvApplyMotion(E) {
     }
     E.scene.camera=result.camera;
     E.motionUndo={previous,applied:JSON.stringify(result.camera)};
-    E.active="camera";
+    pvSelectObject(E,"camera");
     pvRefreshTrack(E);
     pvStatus(`已应用${PV_MOVES[plan.mode]}。可播放预览或调整生成的关键帧。`);
   } catch (error) {
