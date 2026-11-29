@@ -184,7 +184,8 @@ def browser_test(site, driver_url, chrome):
           return item.attachments.map(e=>e.actor).join(',')==='mother,father' &&
             pvObjectAt(E.scene,item,54).x-pvObjectAt(E.scene,item,53).x>1;""")
         click('[data-pv-review] summary')
-        assert js("return $$('[data-pv-review-jump] time').every(t=>!!t.textContent);")
+        wait(lambda: js("""const times=$$('[data-pv-review-jump] time');
+            return times.length===3 && times.every(t=>!!t.textContent);"""))
         js("pvGoToTick(PV.editor,38);pvSelectObject(PV.editor,'camera');pvRefreshTrack(PV.editor);")
         click('[data-pv-variant-copy]')
         assert js("return PV.editor.variant==='B' && pvElement('[data-pv-update-frame]').disabled;")
