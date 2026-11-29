@@ -6,6 +6,36 @@ const PV_LIGHT_PRESETS={
   top:{label:"冷色顶光",settings:{azimuth:15,elevation:75,key:1,ambient:.28,tone:"cool"}},
 };
 const PV_LIGHT_LABELS={azimuth:"方位角（°）",elevation:"高度角（°）",key:"主光强度",ambient:"环境光"};
+const PV_PLAN_ZOOM_MAX=16;
+
+function pvPlanForEditor(E, canvas) {
+  return pvPlan(E.scene,E.tick,canvas.width,canvas.height,E.active,E.planView);
+}
+
+function pvZoomPlan(E, factor, pointer) {
+  if (E.view!=="plan" || E.drag || E.planPan) return;
+  const canvas=pvElement("[data-pv-viewport]");
+  const previous=E.planView?.zoom??1;
+  const zoom=Math.max(1,Math.min(PV_PLAN_ZOOM_MAX,previous*factor));
+  if (zoom===previous) return;
+  const layout=pvPlanForEditor(E,canvas);
+  const [px,py]=pointer??[canvas.width/2,canvas.height/2];
+  const [x,z]=layout.world(px,py);
+  const scale=layout.scale*zoom/previous;
+  E.planView=zoom===1 ? null : {zoom,x:x-(px-canvas.width/2)/scale,z:z-(py-canvas.height/2)/scale};
+  pvFrame(E);
+}
+
+function pvFocusPlan(E) {
+  if (E.view!=="plan" || E.drag || E.planPan) return;
+  const canvas=pvElement("[data-pv-viewport]");
+  const layout=pvPlan(E.scene,E.tick,canvas.width,canvas.height,E.active);
+  const target=layout.objects.find(item=>item.id===E.active)??layout.camera;
+  const size=Math.max(target.width??1,target.depth??1,1);
+  const zoom=Math.min(PV_PLAN_ZOOM_MAX,Math.max(1,Math.min(canvas.width,canvas.height)*.32/(size*layout.scale)));
+  E.planView={zoom,x:target.x,z:target.z};
+  pvFrame(E);
+}
 
 function pvRefreshLighting(E) {
   const light=E.scene.lighting;
@@ -34,8 +64,14 @@ function pvFrame(E) {
   pvElement("[data-pv-free-controls]").hidden=!free;
   const preview=pvElement("[data-pv-live-camera]");
   preview.hidden=pvElement("[data-pv-plan-hint]").hidden=!plan;
+  pvElement("[data-pv-plan-controls]").hidden=!plan;
   if (plan) {
-    pvPaintPlan(canvas,E.scene,E.tick,E.active,E.drag?.layout,E.route);
+    const zoom=E.planView?.zoom??1;
+    pvElement("[data-pv-plan-zoom]").textContent=Math.round(zoom*100)+"%";
+    pvElement('[data-pv-plan-scale="out"]').disabled=zoom<=1;
+    pvElement('[data-pv-plan-scale="in"]').disabled=zoom>=PV_PLAN_ZOOM_MAX;
+    pvElement("[data-pv-plan-pan]").setAttribute("aria-pressed",String(!!E.planPanMode));
+    pvPaintPlan(canvas,E.scene,E.tick,E.active,E.drag?.layout??pvPlanForEditor(E,canvas),E.route);
     const monitor=$("canvas",preview);
     const w=Math.round(width/2), h=Math.round(height/2);
     if (monitor.width!==w || monitor.height!==h) { monitor.width=w; monitor.height=h; }
@@ -116,6 +152,8 @@ function pvPointer(canvas,ev,rect=canvas.getBoundingClientRect()) {
 function pvEndDrag(E,commit) {
   if (E.look && !commit) E.freeView=E.look.before;
   E.look=null;
+  if (E.planPan && !commit) E.planView=E.planPan.before;
+  E.planPan=null;
   if (!E.drag) return;
   const {track,before}=E.drag;
   E.drag=null;
@@ -124,9 +162,24 @@ function pvEndDrag(E,commit) {
 }
 
 function pvBindCanvas(canvas) {
+  canvas.addEventListener("wheel",ev=>{
+    const E=PV.editor;
+    if (E?.view!=="plan" || E.sending || E.guideBatch || !ev.deltaY) return;
+    ev.preventDefault();
+    pvZoomPlan(E,ev.deltaY<0?1.2:1/1.2,pvPointer(canvas,ev));
+  },{passive:false});
   canvas.onpointerdown=ev=>{
     const E=PV.editor;
-    if (!E || E.sending || E.guideBatch || E.drag || E.look || ev.button!==0 || ev.isPrimary===false) return;
+    if (!E || E.sending || E.guideBatch || E.drag || E.look || E.planPan || ev.isPrimary===false) return;
+    if (E.view==="plan" && (ev.button===1 || ev.button===0 && (ev.altKey || E.planPanMode))) {
+      ev.preventDefault();
+      pvPause(E);
+      const before=E.planView;
+      E.planPan={id:ev.pointerId,before,point:pvPointer(canvas,ev),scale:pvPlanForEditor(E,canvas).scale};
+      canvas.setPointerCapture?.(ev.pointerId);
+      return;
+    }
+    if (ev.button!==0) return;
     if(E.view==="free"){
       canvas.focus();
       E.look={id:ev.pointerId,x:ev.clientX,y:ev.clientY,before:structuredClone(E.freeView)};
@@ -135,7 +188,7 @@ function pvBindCanvas(canvas) {
     }
     if(E.view!=="plan")return;
     pvPause(E);
-    const layout=pvPlan(E.scene,E.tick,canvas.width,canvas.height,E.active);
+    const layout=pvPlanForEditor(E,canvas);
     const bounds=canvas.getBoundingClientRect(), point=pvPointer(canvas,ev,bounds);
     const [x,z]=layout.world(...point);
     const limit=v=>Math.max(-50,Math.min(50,Math.round(v*100)/100));
@@ -167,6 +220,13 @@ function pvBindCanvas(canvas) {
   canvas.onpointermove=ev=>{
     const E=PV.editor,drag=E?.drag;
     if(E?.sending || E?.guideBatch)return;
+    if (E?.planPan && E.planPan.id===ev.pointerId) {
+      const {before,point:[x,y],scale}=E.planPan;
+      const [px,py]=pvPointer(canvas,ev);
+      E.planView={zoom:before?.zoom??1,x:(before?.x??0)-(px-x)/scale,z:(before?.z??0)-(py-y)/scale};
+      pvFrame(E);
+      return;
+    }
     if(E?.view==="free" && E.look && E.look.id===ev.pointerId){
       const look=E.look;
       pvTurnFreeView(E,ev.clientX-look.x,ev.clientY-look.y);
@@ -180,9 +240,9 @@ function pvBindCanvas(canvas) {
   };
   const end=(ev,commit)=>{
     const E=PV.editor;
-    if (!E || (E.drag || E.look)?.id!==ev.pointerId) return;
+    if (!E || (E.drag || E.look || E.planPan)?.id!==ev.pointerId) return;
     pvEndDrag(E,commit);
-    if (E.view==="free" && !commit) pvFrame(E);
+    if (E.view!=="camera" && !commit) pvFrame(E);
   };
   canvas.onpointerup=ev=>end(ev,true);
   canvas.onpointercancel=canvas.onlostpointercapture=ev=>end(ev,false);

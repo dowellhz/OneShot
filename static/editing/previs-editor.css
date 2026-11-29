@@ -26,6 +26,9 @@
 .pv-viewports figure canvas{display:block;width:100%;height:auto;max-height:28dvh;object-fit:contain;
   margin:4px auto 0;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
 .pv-plan-hint{margin:0 0 8px}
+.pv-plan-controls:not([hidden]){margin:0 0 8px}
+.pv-plan-controls[hidden]{display:none}
+.pv-plan-controls output{min-width:4.5ch;align-self:center;text-align:center;font-variant-numeric:tabular-nums;color:var(--dim)}
 .pv-free-controls{margin:-2px 0 10px;color:var(--dim)}
 .pv-free-controls[hidden]{display:none}
 .pv-shot-controls{margin-top:8px}

@@ -207,6 +207,29 @@ module.exports = async function previsCameraAndModels(workspace, scenarioState) 
    cameraDrag("onpointermove",layout.camera.x-.5,layout.camera.z+.5);
    cameraDrag("onpointercancel",layout.camera.x-.5,layout.camera.z+.5);`);
  equal(evaluate('PV.editor.scene.camera.at(-1).x'),5,'cancelled dragging restores the original pose');
+ const planNavigation=evaluate(`(() => {
+   const button=name=>pvElement('[data-pv-plan-'+name+']');
+   const scene=JSON.stringify(E.scene), box=planCanvas.getBoundingClientRect();
+   const cursor=[planCanvas.width*.6,planCanvas.height*.35];
+   const position={clientX:box.left+box.width*.6,clientY:box.top+box.height*.35};
+   const before=pvPlanForEditor(E,planCanvas).world(...cursor);
+   planCanvas.dispatchEvent(new WheelEvent('wheel',{...position,deltaY:-100,cancelable:true}));
+   const anchored=pvPlanForEditor(E,planCanvas).world(...cursor);
+   const zoomed=button('zoom').textContent;
+   const panStart=E.planView.x;
+   planCanvas.onpointerdown({...position,button:1,pointerId:55,preventDefault(){}});
+   planCanvas.onpointermove({...position,clientX:position.clientX+40,pointerId:55});
+   planCanvas.onpointerup({pointerId:55});
+   const panned=E.planView.x<panStart && !E.planPan;
+   button('focus').click();
+   const focused=pvPlanForEditor(E,planCanvas);
+   const centered=focused.point(focused.camera.x,focused.camera.z).every((p,i)=>p===[planCanvas.width/2,planCanvas.height/2][i]);
+   button('fit').click();
+   return [zoomed,Math.hypot(before[0]-anchored[0],before[1]-anchored[1])<1e-6,panned,centered,
+     button('zoom').textContent,!E.planView,scene===JSON.stringify(E.scene)];
+ })()`);
+ equal(planNavigation,['120%',true,true,true,'100%',true,true],
+  'zoom preserves the cursor anchor, pan and focus change only the view, and fit restores the overview');
  evaluate(`$('[data-pv-view="plan"]').click();
    const pvEncode=HTMLCanvasElement.prototype.toBlob;
    let pvFrameDimensions;

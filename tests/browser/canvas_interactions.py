@@ -143,12 +143,15 @@ def browser_test(site, driver_url, chrome):
         assert js("return PV.editor?.tick===38 && $('#previsEditor').open;")
         click('[data-pv-view="plan"]')
         assert js("return !pvElement('[data-pv-live-camera]').hidden;")
+        click('[data-pv-plan-scale="in"]')
+        assert js("return pvElement('[data-pv-plan-zoom]').textContent==='150%';")
+        click('[data-pv-plan-focus]')
 
         for width in (1260, 900):
             command("/window/rect", {"width": width, "height": 850})
             before = js("return JSON.stringify(PV.editor.scene.camera);")
             a,b = js("""const E=PV.editor,c=pvElement('[data-pv-viewport]'),r=c.getBoundingClientRect();
-                const layout=pvPlan(E.scene,E.tick,c.width,c.height,E.active);
+                const layout=pvPlanForEditor(E,c);
                 return [[5,7],[4,6]].map(point=>{const [x,y]=layout.point(...point);
                   return [r.left+x*r.width/c.width,r.top+y*r.height/c.height];});""")
             touch("touchStart", a)
@@ -156,6 +159,8 @@ def browser_test(site, driver_url, chrome):
             wait(lambda: js("return PV.editor.scene.camera.length===2;"))
             touch("touchCancel")
             assert js("return !PV.editor.drag && JSON.stringify(PV.editor.scene.camera)===arguments[0];", before)
+        click('[data-pv-plan-fit]')
+        assert js("return pvElement('[data-pv-plan-zoom]').textContent==='100%';")
         click("[data-pv-update-frame]")
         wait(lambda: js("return !PV.editor.sending && node('frame').versions.length===2;"))
         assert js("""const frame=node('frame'), updated=curV(frame);
@@ -164,7 +169,7 @@ def browser_test(site, driver_url, chrome):
         js("const n=node('frame');n.job={ids:['lost-browser-job'],t0:Date.now()};renderJob(n);void poll();")
         wait(lambda: js("""return !node('frame').job &&
             $('.errbox',els.get('frame')).textContent.includes('任务已不可用');"""))
-        print("Chromium passed: overlapping prompt, cancelled drag, composition update, and missing job recovery.")
+        print("Chromium passed: overlapping prompt, zoomed keyframe dragging, composition update, and missing job recovery.")
     finally:
         if session:
             driver("/session/" + session, method="DELETE")

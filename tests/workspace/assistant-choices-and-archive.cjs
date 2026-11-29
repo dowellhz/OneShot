@@ -47,7 +47,13 @@ module.exports = async function assistantChoicesAndArchive(workspace, scenarioSt
  evaluate('$("#acSaveMemory").click();$("#acSaveMemory").click()');
  assert.equal(archiveCalls,1,'conversation memory has one request in flight');
  assert.equal(evaluate('$("#acSaveMemory").disabled'),true);
+ evaluate(`const archiveToasts=[];
+  const archiveToastObserver=new MutationObserver(records=>{
+   for(const record of records) for(const node of record.addedNodes) archiveToasts.push(node.textContent);
+  });
+  archiveToastObserver.observe($("#toast"),{childList:true});`);
  releaseChatMemory();
- await ready('!$("#acSaveMemory").disabled&&$("#toast").textContent.includes("已收录 3 条")','conversation is archived from the assistant panel');
+ await ready('!$("#acSaveMemory").disabled&&archiveToasts.some(text=>text.includes("已收录 3 条"))','conversation is archived from the assistant panel');
+ evaluate('archiveToastObserver.disconnect()');
  w.fetch=chatMemoryFetch;
 };

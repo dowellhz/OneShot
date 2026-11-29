@@ -165,15 +165,16 @@ function pvPaint(cameraCanvas,scene,tick,active,{composition=false}={}) {
   }
 }
 
-function pvPlan(scene,tick,width,height,active="camera") {
+function pvPlan(scene,tick,width,height,active="camera",view) {
   const camera=pvSample(scene.camera,tick);
   const objects=scene.objects.map(item=>({...item,...pvSample(item.keys,tick)}));
   const track=scene.objects.find(item=>item.id===active)?.keys || scene.camera;
   const extent=Math.max(6,...objects.map(o=>Math.max(Math.abs(o.x)+o.width,Math.abs(o.z)+o.depth)),
     Math.abs(camera.x)+1,Math.abs(camera.z)+1,...track.map(key=>Math.max(Math.abs(key.x),Math.abs(key.z))+1));
-  const scale=Math.min(width,height)/(2*extent+1);
-  return {camera,objects,extent,scale,point:(x,z)=>[width/2+x*scale,height/2+z*scale],
-    world:(x,y)=>[(x-width/2)/scale,(y-height/2)/scale]};
+  const scale=Math.min(width,height)/(2*extent+1)*(view?.zoom??1);
+  const centerX=view?.x??0, centerZ=view?.z??0;
+  return {camera,objects,extent,scale,point:(x,z)=>[width/2+(x-centerX)*scale,height/2+(z-centerZ)*scale],
+    world:(x,y)=>[centerX+(x-width/2)/scale,centerZ+(y-height/2)/scale]};
 }
 
 function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.width,canvas.height,active),route=null) {
@@ -196,21 +197,30 @@ function pvPaintPlan(canvas,scene,tick,active,layout=pvPlan(scene,tick,canvas.wi
     pvLine(ctx,point(a.x,a.z),point(b.x,b.z),route?"#bdd2ee":"#7388a7");
   }
   pvLine(ctx,point(camera.x,camera.z),point(camera.tx,camera.tz),"#8b9bbb");
+  const labels=[];
   for (const item of scene.objects) {
     const o={...item,...pvSample(item.keys,tick)},a=o.yaw*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const vertices=o.shape==="column" ? Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]) :
       [[-1,-1],[1,-1],[1,1],[-1,1]];
     const points=vertices.map(([dx,dz])=>point(o.x+(dx*o.width*c-dz*o.depth*s)/2,o.z+(dx*o.width*s+dz*o.depth*c)/2));
     pvPolygon(ctx,points,o.id===active?"#9eb7df":"#a7a8ae","#575a65");
-    ctx.fillStyle="#ebedf2";
-    ctx.font="13px system-ui";
-    ctx.fillText(o.label,...point(o.x,o.z-o.depth/2-8/scale));
+    labels.push({id:o.id,text:o.label,at:point(o.x,o.z-o.depth/2-8/scale)});
   }
   const [x,y]=point(camera.x,camera.z);
   pvPolygon(ctx,[[x,y-6],[x+6,y+4],[x-6,y+4]],active==="camera"?"#d6e5ff":"#a8bedf","#bac7e0");
   ctx.fillStyle="#ebedf2";
   ctx.font="13px system-ui";
-  ctx.fillText(OneShotI18n.t("机位"),x+8,y+5);
+  labels.unshift({id:"camera",text:OneShotI18n.t("机位"),at:[x+8,y+5]});
+  labels.sort((a,b)=>Number(b.id===active)-Number(a.id===active));
+  const occupied=[];
+  for (const label of labels) {
+    const [x,y]=label.at;
+    if (x<0 || y<13 || x>=width || y>=height) continue;
+    const right=Math.min(width,x+(ctx.measureText?.(label.text)?.width??label.text.length*9)+4);
+    if (occupied.some(box=>x<box.right && right>box.x && Math.abs(y-box.y)<16)) continue;
+    occupied.push({x,y,right});
+    ctx.fillText(label.text,x,y);
+  }
   if (route) points.forEach((key,i)=>{
     const [x,z]=point(key.x,key.z);
     ctx.fillStyle="#e7edf8";

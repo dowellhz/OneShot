@@ -242,7 +242,17 @@ function initPrevis() {
         <canvas data-pv-viewport aria-label="白模场景预览"></canvas>
         <figure data-pv-live-camera hidden><figcaption>实时机位预览</figcaption><canvas aria-label="实时机位预览"></canvas></figure>
       </div>
-      <p class="pv-plan-hint" data-pv-plan-hint hidden>拖动人物、道具或机位，在当前时间点调整摆位。</p>
+      <div class="pv-controls pv-plan-controls" data-pv-plan-controls hidden>
+        <div class="pv-views" role="group" aria-label="俯视图缩放">
+          <button type="button" data-pv-plan-scale="out" aria-label="缩小" title="缩小">−</button>
+          <output data-pv-plan-zoom>100%</output>
+          <button type="button" data-pv-plan-scale="in" aria-label="放大" title="放大">+</button>
+        </div>
+        <button type="button" data-pv-plan-fit>适应全景</button>
+        <button type="button" data-pv-plan-focus>聚焦选中项</button>
+        <button type="button" data-pv-plan-pan aria-pressed="false">平移视图</button>
+      </div>
+      <p class="pv-plan-hint" data-pv-plan-hint hidden>滚轮缩放，中键或按住 Alt 拖动画面。直接拖动人物、道具或机位调整摆位。</p>
       <div class="pv-controls pv-free-controls" data-pv-free-controls hidden>
         <span>拖动或方向键转向，WASD 移动，Q/E 升降</span>
         <button type="button" data-pv-free-reset>回到当前机位</button>
@@ -350,6 +360,11 @@ function initPrevis() {
   on("[data-pv-free-reset]","onclick",E=>{pvResetFreeView(E);canvas.focus();});
   on("[data-pv-free-capture]","onclick",E=>pvExportFrame(E,false,true));
   on("[data-pv-free-adopt]","onclick",pvAdoptFreeView);
+  on('[data-pv-plan-scale="in"]',"onclick",E=>pvZoomPlan(E,1.5));
+  on('[data-pv-plan-scale="out"]',"onclick",E=>pvZoomPlan(E,1/1.5));
+  on("[data-pv-plan-fit]","onclick",E=>{pvEndDrag(E,false);E.planView=null;pvFrame(E);});
+  on("[data-pv-plan-focus]","onclick",pvFocusPlan);
+  on("[data-pv-plan-pan]","onclick",E=>{pvEndDrag(E,false);E.planPanMode=!E.planPanMode;pvFrame(E);});
   on("[data-pv-storyboard]","onclick",pvExportStoryboard);
   on("[data-pv-scene-download]","onclick",pvDownloadScene);
   on("[data-pv-import-model]","onclick",()=>pvElement("[data-pv-model-file]").click());
