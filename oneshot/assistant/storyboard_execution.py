@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 
-from oneshot.assistant.chat_state import ToolError
+from oneshot.assistant.chat_state import MAX_RUN_TOOL_CALLS, ToolError
 from oneshot.storage import db
 
 _CONTINUE = re.compile(r"(?:继续(?:做|生成)?|确认[，, ]*继续|加入画布并生成|continue|proceed)[。.!！ ]*", re.I)
@@ -64,7 +64,8 @@ def continuation(service, run, data, event):
     missing = [i for i,shot in enumerate(shots,1)
                if not ((image := made.get(shot.get("id"))) and (image.get("versions") or image.get("job")))]
     first = [("storyboard_apply",{"plan_call_id":call_id})] if not script else []
-    return first + [("storyboard_generate_frame",{"node_id":plan["id"],"shot":i}) for i in missing[:4]]
+    available = MAX_RUN_TOOL_CALLS - len(first)
+    return first + [("storyboard_generate_frame",{"node_id":plan["id"],"shot":i}) for i in missing[:available]]
 
 
 def apply(service, run, user, cid, args):

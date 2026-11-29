@@ -71,9 +71,30 @@ def historical_video_model(user, board_id, version, recipe):
     return {"provider":provider,"selected_model":model} if provider and model else {}
 
 
+def use_local_extension(s, args):
+    method = args.get("method", "auto")
+    provider_id = args.get("provider")
+    provider = s.host.providers.get(provider_id) if provider_id else None
+    if provider_id and (not provider or not provider["enabled"] or "video" not in s.host.providers.caps_of(provider)):
+        raise ValueError("所选视频服务已不可用，请重新选择续拍服务")
+    local = bool(provider and provider["kind"] == "local_h3")
+    if method == "frame" and provider and not local:
+        raise ValueError("接点帧续拍请使用本地 H3，或将此云端服务的续拍方式改为连续画面")
+    if method == "motion" and local:
+        raise ValueError("本地 H3 请使用接点帧续拍，连续画面需要选择支持续拍的云端服务")
+    if method != "auto":
+        return method == "frame"
+    if provider:
+        return local
+    if args.get("selected_model"):
+        raise ValueError("请选择该模型所属的视频服务")
+    requires_motion = any(args.get(key) for key in ("audio_refs", "video_refs", "previs", "draft"))
+    return not requires_motion and not s.host.reference_routes(require_motion=True, extension=True)
+
+
 async def local_extension_inputs(s, run, user, cid, args, source, frames):
-    if args.get("audio_refs") or args.get("video_refs") or args.get("draft"):
-        raise ValueError("本地接点续拍支持图片参考。请移除音视频参考与样片模式，或选择连续画面服务。")
+    if any(args.get(key) for key in ("audio_refs", "video_refs", "previs", "draft")):
+        raise ValueError("本地接点续拍支持图片参考。若要保留音视频、白模参考或样片模式，请选择连续画面服务。")
     direction = args["direction"]
     role = "last" if direction == "before" else "first"
     if any(frame.get("role") == role for frame in frames):

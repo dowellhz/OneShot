@@ -16,6 +16,7 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
 from oneshot.editing import image_camera
 from oneshot.editing import image_relight
+from oneshot.editing.image_edit_references import edit_reference_prompt, validate_edit_references
 from oneshot.generation.tools import _new, ref_path
 
 MAX_PIXELS = 32 * 1024 * 1024
@@ -347,6 +348,11 @@ def prepare(root: Path, p: dict) -> dict:
     backend = p.get("backend", "h3")
     if backend not in ("h3", "native"):
         raise ValueError("未知重绘引擎")
+    references = validate_edit_references(p.get("images", []), backend)
+    for image in references:
+        load(root, image["ref"])
+    use_region_guide = mode == "region" and backend != "native"
+    reference_instruction, model_prompt = edit_reference_prompt(prompt, len(references), 1 + use_region_guide)
     count = 1
     if light is not None and (mode != "whole" or backend != "h3" or strength != 1):
         raise ValueError("重新布光需要使用整图编辑并采用完整生成结果")
@@ -392,7 +398,7 @@ def prepare(root: Path, p: dict) -> dict:
     context = source.crop(bounds)
     context_ref = save(root, context, "editcontext", "input")["ref"]
     images = [{"ref": context_ref}]
-    if mode == "region" and backend != "native":
+    if use_region_guide:
         highlight = mask.crop(bounds).point(lambda x: round(x * .55))
         guide = Image.composite(Image.new("RGBA", context.size, "#ef4acb"), context, highlight)
         images.append({"ref": save(root, guide, "editguide", "input")["ref"]})
@@ -410,9 +416,12 @@ def prepare(root: Path, p: dict) -> dict:
             instruction += " Additional lighting request: "
     else:
         instruction = "根据要求编辑 @图1，保持未要求修改的内容和构图一致。要求："
+    images.extend(references)
     spec = {"base": base_ref, "mask": mask_ref, "bounds": list(bounds), "strength": strength,
             "feather": feather, "mode": mode, "source": p["ref"], "prompt": prompt}
     spec["recipe"] = {k: p[k] for k in ("ref", "mask", "mode", "prompt", "strength", "feather", "padding", "seed", "provider", "backend", "denoise", "steps", "memory_views") if k in p}
+    if references:
+        spec["recipe"]["images"] = references
     spec["recipe"].setdefault("backend", backend)
     if camera is not None:
         spec["recipe"].update(camera_view=camera,count=count,quality=p.get("quality","4mp"))
@@ -422,7 +431,7 @@ def prepare(root: Path, p: dict) -> dict:
     if backend == "native":
         native = {"image": context_ref, "mask": save(root, mask.crop(bounds), "native-mask", "input")["ref"],
                   "prompt": prompt, "denoise": denoise, "steps": steps}
-    return {"kind": "image", "model": "h3img", "prompt": instruction + prompt, "images": images,
+    return {"kind": "image", "model": "h3img", "prompt": reference_instruction + instruction + model_prompt, "images": images,
             "ar": context.width / context.height, "quality": p.get("quality", "4mp"), "count": count,
             "seed": p.get("seed", -1), "provider": p.get("provider"), "label": p.get("label"),
             "board": p.get("board"), "memory_ids": p.get("memory_ids", []),

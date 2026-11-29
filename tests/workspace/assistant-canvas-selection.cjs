@@ -23,8 +23,19 @@ module.exports = async function assistantCanvasSelection({equal,evaluate}) {
    const cleared=shown();
    sel=new Set([video.id,audio.id]);updateSel();
    const reselected=shown();
+   $("#acInput").click();
+   const afterComposerClick=[...sel];
+   const message=document.createElement("p");
+   message.textContent="Assistant message";
+   $("#acMessages").append(message);
+   message.click();
+   message.remove();
+   const afterMessageClick={selection:[...sel],refs:shown(),toolbar:$("#ntools").classList.contains("on")};
+   selectOnly(video.id);
+   vp.dispatchEvent(new MouseEvent("pointerdown",{button:0,clientX:700,clientY:400,bubbles:true,cancelable:true}));
+   window.dispatchEvent(new MouseEvent("pointerup",{button:0,clientX:700,clientY:400}));
    return JSON.stringify({ids:[image.id,video.id,audio.id],selected,draft,payload,promptOpen,afterRemoval,cleared,reselected,
-    pinned:curV(image).ref});
+    afterComposerClick,afterMessageClick,afterBlankClick:[...sel],pinned:curV(image).ref});
   } finally {
    Object.assign(AC,{board:saved.board,session:saved.session,refs:saved.refs,referencePins:saved.pins});
    acCanvasReferenceSelection=saved.selection;
@@ -32,7 +43,8 @@ module.exports = async function assistantCanvasSelection({equal,evaluate}) {
    restore(before);
   }
  })()`);
- const {ids,selected,draft,payload,pinned,promptOpen,afterRemoval,cleared,reselected}=JSON.parse(result);
+ const {ids,selected,draft,payload,pinned,promptOpen,afterRemoval,cleared,reselected,
+  afterComposerClick,afterMessageClick,afterBlankClick}=JSON.parse(result);
  equal(selected,ids);
  equal(draft,ids);
  equal(payload.selected,ids);
@@ -41,5 +53,8 @@ module.exports = async function assistantCanvasSelection({equal,evaluate}) {
  equal(afterRemoval,ids.slice(0,2));
  equal(cleared,[ids[0]]);
  equal(reselected,ids);
- console.log("Assistant selection passed: mixed video and audio, pinned draft, manual removal, and re-selection.");
+ equal(afterComposerClick,ids.slice(1),"clicking the composer keeps the current selection available");
+ equal(afterMessageClick,{selection:[],refs:[ids[0]],toolbar:false},"clicking chat history deselects canvas items and leaves pinned references");
+ equal(afterBlankClick,[],"clicking the empty canvas deselects the node");
+ console.log("Assistant selection passed: mixed media, pinned references, and outside-click deselection.");
 };

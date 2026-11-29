@@ -29,50 +29,6 @@ CREATE INDEX IF NOT EXISTS chat_calls_run ON chat_calls(run_id);
 NAMES = {"image_select", "image_segment", "image_edit", "image_camera", "image_relight", "image_layers_get", "image_layers_edit", "image_extract", "image_history", "image_reuse", "image_compare"}
 
 
-def register(tools, tool, prop, node, text, prompt):
-    params = {"target": prop("string", enum=["whole", "foreground", "background", "selection"]), "selection_id": node,
-              "strength": prop("number", minimum=.01, maximum=1), "feather": prop("integer", minimum=0, maximum=128),
-              "denoise": prop("number", minimum=.1, maximum=1), "steps": prop("integer", minimum=10, maximum=50),
-              "seed": prop("integer", minimum=-1, maximum=2**48), "provider": prop("string", maxLength=100)}
-    for item in tools:
-        fn = item["function"]
-        if fn["name"] == "image_edit":
-            fn["parameters"]["properties"].update(params,review_id=node)
-            fn["description"] = "编辑图片并在原节点追加历史版本。区域批注自动限制修改范围，可传 review_id 指定其中一条。用户只改背景/主体时指定target=background/foreground；指定selection使用选区ID。"
-    tool("image_camera", "从本轮引用的图片版本重新构图，保留主体和场景，在原节点追加版本。正yaw向右环绕，正pitch为俯拍，负distance靠近主体。可设置焦段、光圈及镜头质感。", {
-        "node_id":node, "camera_view":prop("object", additionalProperties=False, minProperties=1, properties={
-            "yaw":prop("integer", minimum=-180, maximum=180), "pitch":prop("integer", minimum=-60, maximum=60),
-            "distance":prop("integer", minimum=-100, maximum=100), "lens":prop("integer", enum=list(image_camera.LENSES)),
-            "framing":prop("string", enum=list(image_camera.FRAMINGS)), "sensor":prop("string", enum=list(image_camera.SENSORS)),
-            "optics":prop("string", enum=list(image_camera.OPTICS)), "aperture":prop("string", enum=list(image_camera.APERTURES)),
-        }), "prompt":prompt, "count":prop("integer", minimum=1, maximum=4), "provider":params["provider"],
-    }, ["node_id","camera_view"])
-    tool("image_relight", "按参数为本轮引用的图片重新布光，在原节点追加版本。x 正值偏右，y 正值偏下，depth 正值在主体前方。temperature 负值偏冷、0 对应 5600 K、正值偏暖。", {
-        "node_id":node, "relight":prop("object",additionalProperties=False,properties={
-            key:prop("integer",minimum=low,maximum=high) for key,(low,high,_) in image_relight.CONTROLS.items()
-        }), "prompt":prompt, "provider":params["provider"],
-    }, ["node_id","relight"])
-    tool("image_select", "生成并保存可跨轮复用的选区。foreground/background自动识别主体；manual等待用户在编辑器画区域；existing复用已保存选区。", {
-        "node_id": node, "mode": prop("string", enum=["foreground", "background", "manual", "existing"]),
-        "selection_id": node, "instruction": text}, ["node_id", "mode"])
-    tool("image_layers_get", "查看图片的可编辑图层ID、顺序和参数。重绘结果自动拆成编辑前底图+生成区域，避免重复叠加。", {"node_id": node}, ["node_id"])
-    layer_fields = {"name": node, "opacity": prop("number", minimum=0, maximum=1), "visible": prop("boolean"),
-                    "x": prop("integer", minimum=-8192, maximum=8192), "y": prop("integer", minimum=-8192, maximum=8192),
-                    "w": prop("integer", minimum=1, maximum=8192), "h": prop("integer", minimum=1, maximum=8192)}
-    tool("image_layers_edit", "按图层ID调整、隐藏、排序或导入其他图片节点，合成并在原节点追加可继续编辑的新版本。先读取图层ID；顺序从底到顶。", {
-        "node_id": node, "changes": prop("array", maxItems=16, items=prop("object", properties={"layer_id": node, **layer_fields}, required=["layer_id"], additionalProperties=False)),
-        "add": prop("array", maxItems=8, items=prop("object", properties={"node_id": node, **layer_fields}, required=["node_id"], additionalProperties=False)),
-        "remove": prop("array", items=node, maxItems=16), "order": prop("array", items=node, maxItems=16), "name": node}, ["node_id"])
-    tool("image_extract", "提取生成区域或已保存选区，创建独立透明PNG节点。", {"node_id": node,
-        "kind": prop("string", enum=["generated", "selection"]), "selection_id": node}, ["node_id", "kind"])
-    tool("image_history", "读取图片历史版本、生成参数和已保存选区。version_index为从0开始的历史索引。", {"node_id": node}, ["node_id"])
-    tool("image_reuse", "沿用历史编辑的原图、遮罩与生成参数重新生成，可覆盖提示词、种子和强度。在原节点追加历史版本，不在已编辑图片上重复叠加。", {
-        "node_id": node, "version_index": prop("integer", minimum=0, maximum=4999), "prompt": prompt,
-        "backend": prop("string", enum=["h3", "native"]), "name": node, **{k: v for k, v in params.items() if k not in ("target", "selection_id")}}, ["node_id"])
-    tool("image_compare", "向页面提供编辑前后对比，可指定另一张图片作为对照。", {"node_id": node, "before_node_id": node,
-        "mode": prop("string", enum=["wipe", "split"])}, ["node_id"])
-
-
 def ref_url(ref):
     return "/media?ref=" + quote(ref, safe="")
 
@@ -268,6 +224,13 @@ async def execute(s, run, user, cid, name, args):
             mask = ImageOps.invert(mask)
         return persist_selection(s, run, n["id"], source_ref, mask, "click")
     if name == "image_edit":
+        reference_ids = args.get("reference_ids", [])
+        backend = args.get("backend", "h3")
+        if reference_ids and backend == "native":
+            raise ValueError("原生重绘不支持额外参考图，请使用 H3 编辑")
+        if n["id"] in reference_ids or len(set(reference_ids)) != len(reference_ids):
+            raise ValueError("额外参考图须使用不同的图片节点，原图已自动加入")
+        references = s.image_references(run, user, reference_ids)
         target = args.get("target") or ("selection" if args.get("mask_ref") or args.get("selection_id") else "whole")
         selection = None
         attached = run["data"].get("attached_selection")
@@ -284,8 +247,10 @@ async def execute(s, run, user, cid, name, args):
         if reviews:
             selection = review_selection(s,run,n["id"],source_ref,reviews,selection)
         payload = {"ref": source_ref, "mode": "region" if selection else "whole", "prompt": args["prompt"],
-                   "backend": args.get("backend", "h3"), "feather": args.get("feather", 4), "strength": args.get("strength", 1),
+                   "backend": backend, "feather": args.get("feather", 4), "strength": args.get("strength", 1),
                    "denoise": args.get("denoise", .95), "steps": args.get("steps", 25), "seed": args.get("seed", -1)}
+        if references:
+            payload["images"] = references
         if selection:
             payload["mask"] = selection["mask_ref"]
         if args.get("provider"):
@@ -306,9 +271,10 @@ async def execute(s, run, user, cid, name, args):
         if not isinstance(recipe, dict) or not recipe.get("ref") or not any(recipe.get(key) for key in ("prompt","camera_view","relight")):
             raise ValueError("这个版本没有可复用的编辑参数")
         allowed = reachable_refs(s.board(user, run["board_id"]))
-        if recipe["ref"] not in allowed or recipe.get("mask") and recipe["mask"] not in allowed:
-            raise ValueError("原图或遮罩已不可用，不能复用参数")
-        keys = ("ref", "mask", "mode", "prompt", "backend", "strength", "feather", "denoise", "steps", "seed", "provider", "padding")
+        if (recipe["ref"] not in allowed or recipe.get("mask") and recipe["mask"] not in allowed
+                or not h.media_references(recipe.get("images", [])) <= allowed):
+            raise ValueError("原图、遮罩或参考图已不可用，不能复用参数")
+        keys = ("ref", "mask", "mode", "prompt", "backend", "strength", "feather", "denoise", "steps", "seed", "provider", "padding", "images")
         payload = {k: recipe[k] for k in keys if k in recipe}
         payload.update({k: args[k] for k in keys if k in args})
         if "camera_view" in recipe:

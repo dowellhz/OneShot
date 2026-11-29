@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import math
 
-from oneshot.assistant import agent_editing
 from oneshot.assistant import agent_playlist
 from oneshot.assistant import agent_video
-from oneshot.assistant import creative_profile
+from oneshot.assistant import creative_profile, image_edit_tool_schemas
 from oneshot.assistant import media_clip_tools, media_speech_tools, project_timeline_tools
 from oneshot.assistant.chat_state import ToolError
 from oneshot.editing.render import FPS, GIF_FPS, GIF_SIZES
@@ -21,6 +20,7 @@ STR = prop("string", maxLength=3000)
 NODE = prop("string", maxLength=40)
 IDS = prop("array", items=NODE, minItems=1, maxItems=30)
 PROMPT = prop("string", minLength=1, maxLength=3000)
+IMAGE_GENERATION_MAX_COUNT = 4
 SHOT_REVIEW_VERSION = prop("object",properties={"node":NODE,"ref":STR,
     "version":prop("integer",minimum=1,maximum=5000)},required=["node","ref","version"],additionalProperties=False)
 SHOT_REVIEW_REQUEST = prop("object",properties={"node_id":NODE,"shot":prop("integer",minimum=2,maximum=5000),
@@ -144,7 +144,8 @@ tool("audio_separate", "将已引用的音频或视频原声拆为人声和伴�
     "node_id":NODE,"start":prop("number",minimum=0,maximum=604800),
     "end":prop("number",minimum=0,maximum=604800)},["node_id"])
 tool("image_generate", "通过已配置的默认生图服务生成图片。可引用图片节点，所有结果创建独立节点。等待生成完成后返回结果节点ID。", {
-    "prompt": PROMPT, "reference_ids": prop("array", items=NODE, maxItems=4), "count": prop("integer", minimum=1, maximum=4),
+    "prompt": PROMPT, "reference_ids": prop("array", items=NODE, maxItems=4),
+    "count": prop("integer", minimum=1, maximum=IMAGE_GENERATION_MAX_COUNT),
     "memory_views":creative_memory.view_selection_schema(prop),
     "aspect": prop("string", enum=["auto", "1:1", "3:4", "4:3", "9:16", "16:9"]), "name": NODE}, ["prompt"])
 tool("image_previs_frame", "用已导入分镜图节点的固定白模构图生成正式画面，在原节点追加版本，沿用白模画幅。reference_ids 省略时沿用已连接的参考图，提供时按给定顺序对应 @图1 等。prompt 描述实际人物、环境与风格。不会提交视频。", {
@@ -165,8 +166,7 @@ IMAGE_SET_ITEMS = prop("array",minItems=2,maxItems=4,items=prop("object",propert
 tool("image_generate_set","生成 2–4 张共享风格和画布参考的图片。每张可以指定自己的资产及定稿视角，用户通过确认卡检查实际引用。",
      {"name":NODE,"style":prop("string",maxLength=1000),"aspect":IMAGE_ASPECT,
       "reference_ids":prop("array",items=NODE,maxItems=4),"items":IMAGE_SET_ITEMS},["items"])
-tool("image_edit", "以文字编辑图片，在原节点追加历史版本。局部修改须提供真实已有mask_ref；需要保护主体时先获取选区，不能假装已保护。", {
-    "node_id": NODE, "prompt": PROMPT, "mask_ref": STR, "backend": prop("string", enum=["h3", "native"]), "name": NODE}, ["node_id", "prompt"])
+image_edit_tool_schemas.register_image_edit(tool, prop, NODE, STR, PROMPT)
 tool("image_cutout", "自动去背景，在原图片节点追加透明PNG版本。", {"node_id": NODE}, ["node_id"])
 tool("image_segment", "基于原图像素坐标点击选物，返回遮罩引用。无法确定坐标时先询问用户或打开编辑器。", {
     "node_id": NODE, "invert": prop("boolean"), "points": prop("array", minItems=1, maxItems=16, items=prop("object", properties={
@@ -186,7 +186,7 @@ tool("image_upscale", "用本地超分模型放大图片，在原节点追加透
     "node_id":NODE, "scale":prop("integer",enum=[2,4]), "version":prop("integer",minimum=1,maximum=5000)}, ["node_id"])
 tool("image_decompose", "识别图片中的多个物体，保存为可移动、隐藏及重排的透明图层，在原节点追加分层版本。省略 version 时沿用本轮绑定。", {
     "node_id":NODE, "version":prop("integer",minimum=1,maximum=5000)}, ["node_id"])
-agent_editing.register(TOOLS, tool, prop, NODE, STR, PROMPT)
+image_edit_tool_schemas.register_related_tools(tool, prop, NODE, STR, PROMPT)
 agent_video.register(tool, prop, NODE, PROMPT)
 project_timeline_tools.register(tool, prop, lambda name: next(
     definition["function"]["parameters"]["properties"] for definition in TOOLS

@@ -19,7 +19,10 @@ class ChatStoryboard(ChatFixture):
     async def test_continue_in_auto_mode_applies_existing_plan_and_generates_shot_images(self):
         plan_data = {"title":"开门","shots":[
             {"duration":5,"scene":"门口","keyframe":"桌上的钥匙","action":["找到钥匙"]},
-            {"duration":5,"scene":"门口","keyframe":"钥匙靠近门把","action":["打开门"]}]}
+            {"duration":5,"scene":"门口","keyframe":"钥匙靠近门把","action":["对准锁孔"]},
+            {"duration":5,"scene":"门口","keyframe":"钥匙已插入锁孔","action":["转动钥匙"]},
+            {"duration":5,"scene":"门口","keyframe":"门打开一条缝","action":["推开门"]},
+            {"duration":5,"scene":"门口","keyframe":"门后出现亮光","action":["走进门"]}]}
         llm = SimpleNamespace(chat=AsyncMock(return_value=json.dumps(plan_data)))
         self.svc.model.side_effect = [
             call("storyboard_create_plan",{"story":"找到钥匙，打开门。","aspect":"16:9"}),answer()]
@@ -44,14 +47,14 @@ class ChatStoryboard(ChatFixture):
             self.assertEqual((await continue_turn("request-manual","manual"))["state"],"done")
             submit.assert_not_awaited()
             self.assertEqual((await continue_turn("request-auto","auto"))["state"],"done")
-            self.assertEqual(submit.await_count,2)
+            self.assertEqual(submit.await_count,5)
             self.assertEqual((await continue_turn("request-again","auto"))["state"],"done")
-            self.assertEqual(submit.await_count,2)
+            self.assertEqual(submit.await_count,5)
         board = self.load()
         script, = [n for n in board["nodes"] if n["type"]=="script"]
         pairs = script["data"]["made"]
         images = {n["id"]:n for n in board["nodes"] if n["type"]=="image"}
-        self.assertEqual([images[p["img"]]["versions"][0]["ref"] for p in pairs],[result["ref"]]*2)
+        self.assertEqual([images[p["img"]]["versions"][0]["ref"] for p in pairs],[result["ref"]]*5)
         self.assertTrue(any(e["from"]==pairs[0]["img"] and e["to"]==pairs[1]["img"] for e in board["edges"]))
 
     async def test_new_storyboard_uses_the_shared_splitter_without_writing_the_board(self):

@@ -88,7 +88,7 @@ addEventListener("keydown", e => {
   else if (mod && e.key.toLowerCase() === "v" && clip) { e.preventDefault(); paste(clip); }
   else if (mod && e.key.toLowerCase() === "d" && sel.size) { e.preventDefault(); duplicate([...sel]); }
   else if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); sel = new Set(B.nodes.filter(n=>!ctFolded(n.id)).map(n => n.id)); updateSel(); }
-  else if (e.key === "Escape") { sel.clear(); selEdge = null; updateSel(); drawEdges(); closeMenus(); $("#drawer").classList.remove("on"); $("#help").classList.remove("on"); }
+  else if (e.key === "Escape") { clearCanvasSelection(); closeMenus(); $("#drawer").classList.remove("on"); $("#help").classList.remove("on"); }
   else if (e.shiftKey && (e.key === "!" || e.code === "Digit1")) fit();
 });
 addEventListener("keyup", e => {

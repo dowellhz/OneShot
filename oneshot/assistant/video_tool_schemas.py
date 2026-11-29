@@ -61,7 +61,7 @@ def register(tool, prop, node, prompt):
     }, [])
     tool("video_generate", "生成真正的视频（MP4）。frames 支持首尾帧、关键帧和人物设定；提供已渲染的 previs 时，图片作为外观参考，白模控制运镜和走位。", {
         **options, "frames": prop("array", items=frame, maxItems=30), "previs":guide, "audio_refs":sounds, "video_refs":clips}, ["prompt"])
-    tool("video_extend", "生成接在现有视频之前或之后的新镜头。method 默认 auto，有支持的连续参考服务时使用原片连续画面，否则在本地 H3 以接点帧接拍。method=frame 指定本地接拍，method=motion 指定连续画面参考。node_id 指原视频，version 省略时使用本轮所选版本；before 补拍片头，after 续拍片尾。", {
+    tool("video_extend", "生成接在现有视频之前或之后的新镜头。用户未指定模型时用 method=auto，并省略 provider 和 selected_model。method=frame 仅用于本地 H3 接点帧，method=motion 仅用于支持续拍的云端连续画面服务。node_id 指原视频，version 省略时使用本轮所选版本；before 补拍片头，after 续拍片尾。", {
         **options, **guide["properties"], "direction":prop("string", enum=["before","after"]),
         "method":prop("string", enum=["auto","frame","motion"]),
         "frames":prop("array", items=frame, maxItems=30), "audio_refs":sounds, "video_refs":clips}, ["node_id","direction","prompt"])

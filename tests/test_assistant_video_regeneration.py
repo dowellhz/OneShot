@@ -189,7 +189,10 @@ class AssistantVideoRegeneration(ChatFixture):
 
         server.providers.seed()
         local = server.providers.get("local_h3")
+        cloud = {"id":"cloud","kind":"ark","enabled":True}
+        get_provider = server.providers.get
         with patch.object(video_reference,"reference_routes",return_value=[]), patch.object(server.providers,"all_providers",return_value=[local]), \
+                patch.object(server.providers,"get",side_effect=lambda pid:cloud if pid=="cloud" else get_provider(pid)), \
                 patch.object(generation_requests,"generate_request",side_effect=submit):
             cases = [
                 ("after", "last", "first", {"method":"frame","provider":local["id"],"selected_model":"h3-video"}),
@@ -199,7 +202,11 @@ class AssistantVideoRegeneration(ChatFixture):
             for direction, position, role, selection in cases:
                 extend = {"node_id":"n3","version":1,"direction":direction,"duration":2.4,"prompt":"列车靠站",**selection}
                 invalid_model = not received
-                rejected_calls = [call("video_extend",{**extend,"selected_model":"missing-local-model"},"invalid-model")] if invalid_model else []
+                rejected_calls = [
+                    call("video_extend",{**extend,"selected_model":"missing-local-model"},"invalid-model"),
+                    call("video_extend",{**extend,"provider":"cloud"},"invalid-frame-provider"),
+                    call("video_extend",{**extend,"method":"motion"},"invalid-motion-provider"),
+                ] if invalid_model else []
                 self.svc.model.side_effect = [
                     *rejected_calls, call("video_extend",extend),
                     call("video_extend",{"node_id":"n3","version":1,"direction":direction,"method":"frame","prompt":"再次接拍"},"extension-extra"),
@@ -210,6 +217,10 @@ class AssistantVideoRegeneration(ChatFixture):
                 if invalid_model:
                     rejected = db.one("SELECT result FROM chat_calls WHERE run_id=? AND args LIKE ?",rid,"%missing-local-model%")
                     self.assertIn("所选模型已不可用",json.loads(rejected["result"])["error"])
+                    errors = [json.loads(row["result"]).get("error","") for row in db.q(
+                        "SELECT result FROM chat_calls WHERE run_id=? ORDER BY rowid",rid)]
+                    self.assertIn("接点帧续拍请使用本地 H3",errors[1])
+                    self.assertIn("本地 H3 请使用接点帧续拍",errors[2])
                 saved = self.load()
                 image, result = saved["nodes"][-2:]
                 self.assertEqual(image["versions"][0]["capture"]["source_ref"],old["ref"])

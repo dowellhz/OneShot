@@ -8,6 +8,8 @@ import re
 import uuid
 
 from oneshot.assistant import agent_editing
+from oneshot.assistant.canvas_frame_follow import settle_frame_follow
+from oneshot.assistant.image_edit_canvas import link_image_edit_references
 from oneshot.assistant import agent_video
 from oneshot.assistant.chat_state import ToolError
 from oneshot.memory import creative_memory
@@ -217,10 +219,14 @@ class CanvasOperations:
                     latest = versions[-1]
                     if latest.get("draft_final") or latest.get("film_recipe", {}).get("timeline"):
                         agent_video.restore_video_snapshot(b,target,latest)
+                if versions and (target.get("job") or {}).get("agent_call") == cid:
+                    settle_frame_follow(b, target, self.current, target["job"].get("frame_follow_receipt"))
                 made = []
                 for version in versions:
                     target.setdefault("versions", []).append({**version, "label": name[:80]})
                     target["cur"] = len(target["versions"]) - 1
+                    if kind == "image":
+                        link_image_edit_references(b, target, version)
                     add_subtitle(target,version)
                     made.append({"id": target_id, "type": kind, "name": target["name"], "ref": version["ref"],
                                  "url": version["url"], "version_index": target["cur"]})

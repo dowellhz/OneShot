@@ -40,6 +40,7 @@ function queueBehindStoryboardInputs(n,edges,seen=new Set()) {
 function frameFollowStatus(n, seen=new Set()) {
   const follow=n?.frame_follow;
   if (!follow) return "";
+  if (n.job?.agent_call) return "running";
   if (follow.status==="failed" || seen.has(n.id)) return "failed";
   seen.add(n.id);
   const inputs=follow.inputs.filter(input=>B.edges.some(edge=>
@@ -69,7 +70,7 @@ function requestedStoryboardVideo(n) {
 
 async function cancelOutdatedFrame(n) {
   const job=n.job;
-  if (!job || frameFollowCancels.has(job) || job.follow_cancel_sent) return;
+  if (!job || job.agent_call || frameFollowCancels.has(job) || job.follow_cancel_sent) return;
   job.follow_discard=true;
   frameFollowCancels.add(job);
   try {
@@ -172,6 +173,7 @@ setInterval(()=>{
   if (!B || !canvasCanEdit()) return;
   let edges;
   for (const n of B.nodes) {
+    if (n.job?.agent_call) continue;
     if (!n.frame_follow && n.type==="video" && n.job &&
         queueBehindStoryboardInputs(n,edges??=storyboardFrameEdges(B))) {
       void cancelOutdatedFrame(n);

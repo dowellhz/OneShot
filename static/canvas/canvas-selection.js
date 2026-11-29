@@ -4,6 +4,12 @@
 let canvasMarqueeBoard = null;
 let canvasQuietSelection = null;
 
+const CANVAS_SELECTION_CONTROLS = [
+  "#vp", "#pp", "#ntools", "#selectionTools", ".ac-composer", ".menu", "dialog",
+  "button", "a", "summary", "label", "input", "select", "textarea", "[contenteditable]",
+  "[role=button]", "[role=tab]", "[role=option]", "[draggable=true]", "video", "audio",
+].join(", ");
+
 function quietCanvasSelection(n) {
   return canvasQuietSelection?.board === B && canvasQuietSelection.id === n.id;
 }
@@ -50,3 +56,17 @@ function placeOverlays() {
 }
 
 function selectOnly(id) { sel = new Set([id]); updateSel(); }
+
+function clearCanvasSelection() {
+  if (!sel.size && !selEdge) return;
+  sel.clear();
+  selEdge = null;
+  updateSel({openPrompt:false});
+  drawEdges();
+}
+
+document.addEventListener("click", event => {
+  if (!B || event.defaultPrevented || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.target.closest?.(CANVAS_SELECTION_CONTROLS)) return;
+  clearCanvasSelection();
+});

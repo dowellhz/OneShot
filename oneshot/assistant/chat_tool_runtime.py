@@ -427,13 +427,6 @@ class ToolExecution:
             return {"gif":result,"text":f"已把「{n.get('name','图片')}」的宫格序列帧导出为循环 GIF。"}
         if name == "media_describe":
             return await self.response(h.describe, user, {"images": [{"ref": v["ref"], "name": n.get("name")}], "mode": "prompt"})
-        if name == "image_edit":
-            mask = args.get("mask_ref")
-            if mask and run["data"].get("masks", {}).get(mask) != v["ref"]:
-                raise ToolError("遮罩未由本轮工具生成；请先生成选区或请用户在编辑器画选区")
-            payload = {"ref": v["ref"], "mode": "region" if mask else "whole", "prompt": args["prompt"],
-                       "backend": args.get("backend", "h3"), "mask": mask, "feather": 4, "strength": 1, "seed": -1}
-            return await self.submit_generation(run, user, cid, payload, args.get("name") or n.get("name", "图片") + " · 修改", h.image_edit_generate, target_id=n["id"])
         if name in ("image_transform","image_upscale","image_decompose"):
             if name in ("image_upscale","image_decompose"):
                 if "version" in args:

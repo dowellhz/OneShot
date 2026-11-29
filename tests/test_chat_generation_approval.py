@@ -302,12 +302,37 @@ class ChatGenerationApproval(ChatFixture):
             rid = (await response.json())["id"]
             approval = await self.pending_generation(rid)
             self.assertEqual(approval["plan"]["prompt"],"再生成一张")
+            self.assertEqual(approval["plan"]["editable"]["count"],4)
             submit.assert_awaited_once()
             url = f"/api/chat/runs/{rid}/approvals/{approval['id']}"
             self.assertEqual((await self.client.post(url,json={"decision":"skip"})).status,200)
             run = await self.wait(rid)
             self.assertEqual(json.loads(run["data"])["generated"],2)
             submit.assert_awaited_once()
+
+    async def test_one_assistant_turn_can_complete_five_image_edits(self):
+        self.svc.model.side_effect = [
+            *(call("image_edit", {"node_id":"n1","prompt":f"生成编辑版本 {i+1}"}, f"edit-{i}")
+              for i in range(5)),
+            answer(),
+        ]
+        submissions = []
+
+        async def generate(_req, raw):
+            submissions.append(raw)
+            result = image_editor.save(server.COMFY_DIR, Image.new("RGB", (128,96), "blue"))
+            jid = str(len(submissions)).zfill(12)
+            server.JOBS[jid] = {"state":"done","created":1,"meta":{"uid":7},"outputs":[result]}
+            return web.json_response({"ids":[jid]})
+
+        with patch.object(generation_requests, "generate_request", side_effect=generate):
+            rid = await self.send("在原节点追加五个编辑版本")
+            run = await self.wait(rid, timeout=5)
+        self.assertEqual(run["state"],"done")
+        self.assertEqual(json.loads(run["data"])["generated"],5)
+        versions = self.load()["nodes"][0]["versions"]
+        self.assertEqual(len(versions),6)
+        self.assertEqual([entry["_image_edit"]["source"] for entry in submissions], [v["ref"] for v in versions[:-1]])
 
     async def test_empty_image_node_receives_generated_candidates_in_place(self):
         self.board["nodes"].append({"id":"empty","type":"image","name":"封面","x":800,"y":120,

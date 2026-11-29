@@ -34,6 +34,7 @@ from oneshot.assistant.video_reference_plan import (
     local_extension_inputs,
     plan_payload,
     resolve_canvas_prompt,
+    use_local_extension,
     video_edit_snapshot,
 )
 from oneshot.assistant.video_remake_generation import (
@@ -157,19 +158,10 @@ async def execute(s, run, user, cid, name, args):
     prompt = args.get("prompt", "")
     if name == "video_extend":
         first = {key:args[key] for key in ("node_id","version") if key in args}
-        method = args.get("method","auto")
         source, _ = reference_version(s,run,user,first,kind="clip")
         if not prompt.strip():
             raise ValueError("请提供续拍的动作要求")
-        explicit_provider = args.get("provider")
-        provider = s.host.providers.get(explicit_provider) if explicit_provider else None
-        local_selected = provider and provider["kind"] == "local_h3"
-        if method == "frame" and provider and not local_selected:
-            raise ValueError("指定云端模型时请选择连续画面续拍")
-        use_local = method == "frame" or (method == "auto" and (
-            local_selected or (not explicit_provider and not args.get("selected_model") and
-                               not s.host.reference_routes(require_motion=True,extension=True))))
-        if use_local:
+        if use_local_extension(s, args):
             frames, provider = await local_extension_inputs(s,run,user,cid,args,source,frames)
             args = {**args,"provider":provider,"duration":s.host.engine_video_frames(args.get("duration",5))/24}
         else:

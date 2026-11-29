@@ -135,6 +135,14 @@ module.exports = async function storyboardFrameFollow({assert,equal,evaluate,job
       [output("initial-first").ref,output("video-middle").ref,output("video-tail").ref],"video uses the retained first frame and updated middle and tail");
     jobs.set(calls[9].id,done("updated-video"));
     await ready("storyboardVersionReady(freshVideo)","video becomes ready when regenerated",350);
+    evaluate(`
+      queueStoryboardFrame(freshTail,[frameFollowInput(freshMiddle)]);
+      freshTail.job={ids:["follow-agent-edit"],agent_call:"assistant-edit",st:{}};
+    `);
+    await evaluate("cancelOutdatedFrame(freshTail)");
+    assert.ok(!cancelled.includes("follow-agent-edit"),"a canvas follower does not cancel an assistant-owned job");
+    assert.ok(!evaluate("freshTail.job.follow_discard"),"the assistant still owns the result");
+    assert.equal(evaluate("frameFollowStatus(freshTail)"),"running","the live assistant job takes precedence over the waiting marker");
     console.log("Storyboard following passed: ordered frame and video queues, stale result discard and pinned inputs.");
   } finally {
     w.fetch=fetch;

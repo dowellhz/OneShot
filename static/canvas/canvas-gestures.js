@@ -89,7 +89,7 @@ vp.addEventListener("pointerdown", e => {
       if (moved) { save(); return; }
       if (ev.type !== "pointerup") return;
       if (e.button === 2) ctxMenu(e);                                       // plain right click
-      else if (e.button === 0 && onBg) { sel.clear(); selEdge = null; updateSel(); drawEdges(); } // plain click on empty canvas
+      else if (e.button === 0 && onBg) clearCanvasSelection();
     };
     trackCanvasPointer(e.pointerId, mv, up); return;
   }

@@ -126,6 +126,8 @@ def queued_node(s, run, user, cid, pending):
                     if any(item["id"] == source["node"] and any(v.get("ref")==source["ref"] for v in item.get("versions",[])) for item in b["nodes"]):
                         b["edges"].append({"from":source["node"],"to":nid,"relation":"broll","ref":source["ref"]})
         n["job"] = {"ids": pending["ids"], "prompt": pending["prompt"], "t0": round(time.time() * 1000), "agent_call": cid}
+        if "frame_follow_receipt" in pending:
+            n["job"]["frame_follow_receipt"] = pending["frame_follow_receipt"]
         n.pop("agent_error", None)
         history = {"input_edges": copy.deepcopy([e for e in b.get("edges", []) if e.get("to") == nid]),
                    "node_data": copy.deepcopy(n["data"])} if pending.get("kind") == "video" else {}

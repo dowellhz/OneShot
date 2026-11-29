@@ -12,7 +12,7 @@ from oneshot.assistant.chat_state import (
     dumps,
     ident,
 )
-from oneshot.assistant.chat_tools import PROMPT
+from oneshot.assistant.chat_tools import IMAGE_GENERATION_MAX_COUNT, PROMPT
 from oneshot.editing import image_camera
 from oneshot.editing import image_relight
 from oneshot.storage import db
@@ -119,12 +119,12 @@ class GenerationApproval:
     def check_generation_budget(self, run, kind, count):
         if run["data"].get("uncertain"):
             raise ToolError("本轮存在提交状态待核实的任务，已停止追加生成，请先查看任务中心")
-        counter, limit = {"video":("generated_video", 1), "previs":("generated_previs", 1), "audio":("generated_audio",1)}.get(kind, ("generated", 4))
-        if run["data"].get(counter, 0) + count > limit:
+        counter = {"video":"generated_video", "previs":"generated_previs", "audio":"generated_audio"}.get(kind, "generated")
+        if kind != "image" and run["data"].get(counter, 0) + count > 1:
             if kind == "video":
                 raise ToolError("每条助手指令最多提交 1 段视频。请把下一段作为新消息发送，当前指令仍在执行时，新消息会加入队列。")
             raise ToolError("本轮生成数量已达上限，请下一轮继续")
-        return counter, limit
+        return counter
 
     def empty_generation_target(self, run, user, kind):
         bound = run["data"].get("empty_target")
@@ -140,7 +140,7 @@ class GenerationApproval:
     async def begin_generation(self, run, cid, kind, count, plan, *, target_id=None, edit_prompt=False, edit_count=False,
                                force_confirmation=False, pricing_request=None,reference_review=None):
         self.validate_external_task(run)
-        counter, limit = self.check_generation_budget(run, kind, count)
+        counter = self.check_generation_budget(run, kind, count)
         mode = run["data"].get("generation_mode","auto")
         overrides = {}
         if force_confirmation or mode == "manual" or mode == "smart" and (kind != "image" or run["data"].get(counter,0) + count > 2):
@@ -148,7 +148,7 @@ class GenerationApproval:
             if edit_prompt:
                 editable["prompt"] = PROMPT["maxLength"]
             if edit_count:
-                editable["count"] = limit - run["data"].get(counter,0)
+                editable["count"] = IMAGE_GENERATION_MAX_COUNT
             overrides = await self.await_generation_approval(run,cid,kind,count,plan,editable,pricing_request,reference_review)
             if not target_id and plan.get("node"):
                 board = self.board({"id":run["user_id"]},run["board_id"])
