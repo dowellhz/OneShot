@@ -17,14 +17,14 @@ SCOPES = {"web": WEB_RUNTIME, "full": (*WEB_RUNTIME, "engine.sh", "requirements.
 MANIFEST_PATH = Path("static/release.json")
 
 
-def git(*args):
-    return subprocess.check_output(["git", "-C", str(REPO), *args])
+def git(repository, *args):
+    return subprocess.check_output(["git", "-C", str(repository), *args])
 
 
-def build(revision, scope):
-    commit = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
+def build(revision, scope, repository=REPO):
+    commit = git(repository, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     files = {}
-    archive = BytesIO(git("archive", "--format=tar", commit, "--", *SCOPES[scope]))
+    archive = BytesIO(git(repository, "archive", "--format=tar", commit, "--", *SCOPES[scope]))
     with tarfile.open(fileobj=archive) as tree:
         for entry in tree:
             if entry.isdir():
@@ -36,22 +36,16 @@ def build(revision, scope):
     return {"commit": commit, "scope": scope, "files": files}
 
 
-def verify(manifest, root):
+def verify(manifest, root, repository=REPO):
     if not re.fullmatch(r"[0-9a-f]{40,64}", manifest["commit"]):
         raise ValueError("Invalid release commit")
     scope = manifest["scope"]
-    runtime = SCOPES[scope]
     files = manifest["files"]
-    required = {"server.py", "oneshot/app.py", "static/index.html"}
-    if scope=="full":
-        required.add("engine/service.py")
-    if not isinstance(files, dict) or not required.issubset(files):
-        raise ValueError("Incomplete runtime manifest")
-    for name, expected in files.items():
-        path = PurePosixPath(name)
-        if not path.parts or path.parts[0] not in runtime or ".." in path.parts or str(path) != name:
-            raise ValueError(f"Invalid manifest path: {name}")
-        installed = root / path
+    committed = build(manifest["commit"], scope, repository)["files"]
+    if files != committed:
+        raise ValueError("Release manifest does not match the runtime files from the Git commit")
+    for name, expected in committed.items():
+        installed = root / PurePosixPath(name)
         if installed.resolve().is_relative_to(root) and installed.is_file():
             with installed.open("rb") as stream:
                 if file_digest(stream, "sha256").hexdigest() == expected:
@@ -83,6 +77,7 @@ def main():
         operation = commands.add_parser(name)
         operation.add_argument("--root", type=Path, required=True)
         operation.add_argument("--manifest", type=Path, required=True)
+        operation.add_argument("--repository", type=Path, default=REPO)
     args = parser.parse_args()
     try:
         if args.command == "build":
@@ -91,7 +86,7 @@ def main():
         else:
             manifest = json.loads(args.manifest.read_text())
             root = args.root.resolve()
-            verify(manifest, root)
+            verify(manifest, root, args.repository)
             if args.command == "publish":
                 atomic_json(root / MANIFEST_PATH, manifest)
         print(f"{manifest['commit']} · {manifest['scope']} · {len(manifest['files'])} runtime files")

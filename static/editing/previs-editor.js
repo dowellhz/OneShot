@@ -205,6 +205,7 @@ function openPrevis(n,{tick:frameTick,frameTarget}={}) {
   pvElement("[data-pv-heading]").textContent=n.name;
   pvElement("[data-pv-discard]").hidden=true;
   pvElement("[data-pv-update-frame]").hidden=!frameTarget;
+  pvElement("[data-pv-retry-save]").hidden=true;
   pvElement("[data-pv-import-model]").textContent="导入 3D 模型";
   pvStatus("");
   pvRefreshLighting(E);
@@ -252,6 +253,7 @@ function initPrevis() {
         <input type="range" min="0" max="96" step="1" data-pv-scrub aria-label="预演时间轴">
         <output data-pv-time></output></div>
       <div class="pv-controls"><button type="button" data-pv-update-frame hidden>更新此帧构图</button>
+        <button type="button" data-pv-retry-save hidden>重试保存</button>
         <button type="button" data-pv-frame-canvas>机位帧放入画布</button>
         <button type="button" data-pv-frame-download>下载机位帧 PNG</button>
         <button type="button" data-pv-storyboard>按切点创建分镜</button>
@@ -343,6 +345,7 @@ function initPrevis() {
   on("[data-pv-play]","onclick",pvPlayback);
   on("[data-pv-frame-canvas]","onclick",E=>pvExportFrame(E,false));
   on("[data-pv-update-frame]","onclick",pvUpdateEditedFrame);
+  on("[data-pv-retry-save]","onclick",pvRetryFrameSave);
   on("[data-pv-frame-download]","onclick",E=>pvExportFrame(E,true));
   on("[data-pv-free-reset]","onclick",E=>{pvResetFreeView(E);canvas.focus();});
   on("[data-pv-free-capture]","onclick",E=>pvExportFrame(E,false,true));

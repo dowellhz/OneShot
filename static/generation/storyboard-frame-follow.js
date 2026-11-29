@@ -51,6 +51,7 @@ function frameFollowStatus(n, seen=new Set()) {
     if (source.job || prepping.has(id)) return "waiting";
     const upstream=frameFollowStatus(source,new Set(seen));
     if (upstream) return upstream==="failed" || upstream==="blocked" ? "blocked" : "waiting";
+    if (source.type==="image" && !storyboardFrameReady(source)) return "blocked";
     const selected=curV(source)?.ref;
     if (!selected || selected===ref || prior_refs?.includes(selected)) return "blocked";
   }
@@ -70,8 +71,12 @@ function requestedStoryboardVideo(n) {
 
 async function cancelOutdatedFrame(n) {
   const job=n.job;
-  if (!job || job.agent_call || frameFollowCancels.has(job) || job.follow_cancel_sent) return;
+  if (!job || frameFollowCancels.has(job) || job.follow_cancel_sent) return;
   job.follow_discard=true;
+  if (job.agent_call) return;
+  const follow=n.frame_follow;
+  if (follow?.wait_for_save && !AC.base.get(boardId)?.nodes?.some(
+    stored=>stored.id===n.id && stored.frame_follow?.key===follow.key)) return;
   frameFollowCancels.add(job);
   try {
     await api("/api/cancel",{ids:job.ids});
@@ -80,12 +85,25 @@ async function cancelOutdatedFrame(n) {
   finally { frameFollowCancels.delete(job); }
 }
 
-function pauseStoryboardFollowers(source, groupId) {
+function activeStoryboardDependencies(edges) {
+  const production = B.wiz?.production;
+  const pendingBatch = new Set((production?.status==="running" ? production.videoBatch?.entries || [] : [])
+    .filter(entry=>!entry.attached).map(entry=>entry.node));
+  const active = new Set(B.nodes.filter(n=>n.job || prepping.has(n.id) || n.frame_follow || pendingBatch.has(n.id) ||
+    groupRun?.active && groupRun.steps.some(step=>step.id===n.id && ["waiting","running"].includes(step.status)))
+    .map(n=>n.id));
+  for (const id of active) for (const edge of edges) if (edge.to===id) active.add(edge.from);
+  return active;
+}
+
+function pauseStoryboardFollowers(source, groupId, {activeOnly=false,waitForSave=false}={}) {
   const edges=storyboardFrameEdges(B);
+  const active=activeOnly ? activeStoryboardDependencies(edges) : null;
   const visited=new Set([source.id]), queue=[source];
   for (const current of queue) {
     for (const edge of edges) {
       if (edge.from!==current.id || edge.to===source.id) continue;
+      if (active && !active.has(edge.to)) continue;
       const target=node(edge.to);
       if (!target || nodeLocked(target)) continue;
       if (groupId && groupRun?.id===groupId && !target.job && !prepping.has(target.id) &&
@@ -94,6 +112,7 @@ function pauseStoryboardFollowers(source, groupId) {
       const inputs=(target.frame_follow?.inputs||[]).filter(input=>input.node!==current.id);
       inputs.push(frameFollowInput(current));
       queueStoryboardFrame(target,inputs);
+      if (waitForSave) target.frame_follow.wait_for_save=true;
       if (!visited.has(target.id)) { visited.add(target.id); queue.push(target); }
       void cancelOutdatedFrame(target);
     }

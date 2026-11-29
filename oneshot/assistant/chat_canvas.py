@@ -215,6 +215,9 @@ class CanvasOperations:
                     raise ToolError("原节点媒体类型已改变，未写入结果")
                 if target.get("job") and target["job"].get("agent_call") != cid:
                     raise ToolError("原节点已有其他任务，未覆盖其版本")
+                if (target.get("job") or {}).get("follow_discard"):
+                    target["job"] = None
+                    return {"nodes": [], "media_type": kind, "notice": "上游关键帧已更新，旧任务结果未应用到画布"}
                 if kind == "video" and versions:
                     latest = versions[-1]
                     if latest.get("draft_final") or latest.get("film_recipe", {}).get("timeline"):

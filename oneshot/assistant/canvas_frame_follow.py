@@ -21,8 +21,11 @@ def frame_follow_receipt(board: dict, target: dict, current: Callable[[dict], di
         source = nodes.get(nid)
         version = current(source) if source else None
         ref = (version or {}).get("ref")
+        composition = (source or {}).get("data", {}).get("previs_composition") or {}
+        placeholder = ((version or {}).get("source") == "previs-frame"
+                       and composition.get("ref") == ref and composition.get("enabled", True))
         if (not ref or source.get("job") or source.get("frame_follow")
-                or ref == item.get("ref") or ref in (item.get("prior_refs") or [])):
+                or placeholder or ref == item.get("ref") or ref in (item.get("prior_refs") or [])):
             raise ToolError("上游关键帧仍在等待更新，请在上游完成后继续")
         refs[nid] = ref
     return {"key": follow.get("key"), "refs": refs}

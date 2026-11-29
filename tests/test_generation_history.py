@@ -30,26 +30,39 @@ class GenerationHistory(ChatFixture):
         await self.client.post("/api/cancel",json={"ids":["no-owner"]})
         self.assertEqual(server.JOBS["no-owner"]["state"],"queued")
 
-    async def test_ark_cancellation_reports_only_confirmed_provider_state(self):
+    async def test_board_task_recovery_distinguishes_missing_and_collaborator_jobs(self):
+        self.board["collaborators"] = {"8": "editor"}
+        self.board["nodes"][0]["job"] = {"ids":["lost-on-board","collaborator-task","unrelated-task"]}
+        server.board_path("test").write_text(json.dumps(self.board),encoding="utf-8")
+        db.task_start(id="collaborator-task",user_id=8,board_id="test",capability="video",state="done")
+        db.task_start(id="unrelated-task",user_id=8,board_id="other-board",capability="video",state="done")
+        with patch.object(server, "finish", new_callable=AsyncMock) as finish:
+            query = {"ids":"lost-on-board,collaborator-task,unrelated-task,unlinked","board":"test"}
+            response = await self.client.get("/api/jobs",params=query)
+            self.assertEqual(await response.json(),{jid:{"state":"error","unavailable":True,
+                "error":"此画布的任务已不可用，请重试"} for jid in ("lost-on-board","unrelated-task")})
+            self.assertNotIn("lost-on-board",server.JOBS)
+            finish.assert_not_awaited()
+        self.board["collaborators"]={"8":"reviewer"}
+        server.board_path("test").write_text(json.dumps(self.board),encoding="utf-8")
+        response = await self.client.get("/api/jobs",params={"ids":"lost-on-board","board":"test"},headers={"X-Uid":"8"})
+        self.assertEqual(await response.json(),{})
+
+    async def test_ark_cancel_preserves_provider_record_and_receipt(self):
         provider = {"kind":"ark","config":{},"secrets":{"api_key":"test"},"name":"Test Ark"}
         receipt = remote.video_receipt(provider,"queued-task")
-        for status, replies, expected in (
-            ("queued",[{"status":"queued"},{},{"status":"cancelled"}],"第三方服务已确认取消"),
-            ("running",[{"status":"running"}],"已停止接收结果，第三方服务可能仍在处理并计费"),
-            ("succeeded",[{"status":"succeeded"}],"已停止接收结果，第三方服务可能仍在处理并计费"),
-        ):
-            with self.subTest(status=status):
-                jid = "cancel-"+status
-                db.task_start(id=jid,user_id=7,capability="video",state="running",provider_id="ark-test",
-                              provider_kind="ark",request={"remote_video":receipt})
-                server.JOBS[jid] = {"id":jid,"state":"running","created":time.time(),"meta":{"uid":7}}
-                request = AsyncMock(side_effect=replies)
-                with patch.object(server.providers,"get",return_value=provider), patch.object(remote,"json_req",request):
-                    result = await self.client.post("/api/cancel",json={"ids":[jid]})
-                self.assertEqual((await result.json())["notices"],[expected])
-                self.assertEqual(db.one("SELECT error FROM tasks WHERE id=?",jid)["error"],expected)
-                self.assertEqual([call.args[1] for call in request.await_args_list],
-                                 ["GET","DELETE","GET"] if status=="queued" else ["GET"])
+        jid = "cancel-with-receipt"
+        db.task_start(id=jid,user_id=7,capability="video",state="running",provider_id="ark-test",
+                      provider_kind="ark",request={"remote_video":receipt})
+        server.JOBS[jid] = {"id":jid,"state":"running","created":time.time(),"meta":{"uid":7}}
+        with patch.object(remote,"json_req",new_callable=AsyncMock) as request:
+            result = await self.client.post("/api/cancel",json={"ids":[jid]})
+        request.assert_not_awaited()
+        expected = "已停止接收结果，第三方服务可能仍在处理并计费"
+        self.assertEqual((await result.json())["notices"],[expected])
+        row = db.one("SELECT error,request FROM tasks WHERE id=?",jid)
+        self.assertEqual(row["error"],expected)
+        self.assertEqual(json.loads(row["request"])["remote_video"],receipt)
 
     async def test_engine_start_updates_task_center_before_completion(self):
         jid, engine_id = "ptest00000001", "etest00000001"

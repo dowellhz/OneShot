@@ -9,7 +9,7 @@ python3 scripts/release_manifest.py build --commit HEAD --output /tmp/oneshot-re
 python3 scripts/release_manifest.py publish --root . --manifest /tmp/oneshot-release.json
 ```
 
-`publish` 校验部署目录中的运行文件后写入 `static/release.json`。从服务地址访问 `/static/release.json` 可查看提交号、部署范围和文件 SHA-256。独立部署 Web 服务时，在生成清单命令加上 `--scope web`。回滚代码后，使用该版本对应的清单再次执行 `publish`。
+`publish` 先从 Git 提交重建完整的文件清单，再核对部署目录，最后写入 `static/release.json`。部署目录与源码分开时，使用 `--repository /path/to/checkout` 指向包含该提交的可信 Git 仓库。从服务地址访问 `/static/release.json` 可查看提交号、部署范围和文件 SHA-256。独立部署 Web 服务时，可在生成清单命令加上 `--scope web`。回滚代码后，使用该版本对应的清单再次执行 `publish`。
 
 ## H3 BF16 与 H3-Image
 

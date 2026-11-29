@@ -100,6 +100,13 @@ async function acReconcileCanvasJob(n, states) {
  const board=B, receipt=n.job;
  try { await acSyncAgentJobs(); } catch { /* A later poll can retry board synchronization. */ }
  if(B!==board||node(n.id)!==n||n.job!==receipt)return;
+ if(states.some(state=>state.unavailable) && canvasCanEdit()){
+  n.job=null;
+  n.agent_error=OneShotI18n.t("此画布的任务已不可用，请重试");
+  save();render(n);
+  if(sel.has(n.id))showPanel();
+  return;
+ }
  const known=new Set(n.versions.map(version=>version.ref).filter(Boolean));
  const adopted=states.length>0&&states.every(state=>state.state==="done"&&state.outputs?.length&&
    state.outputs.every(output=>known.has(output.ref)));

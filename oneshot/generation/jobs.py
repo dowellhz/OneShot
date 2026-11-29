@@ -18,6 +18,7 @@ from oneshot.generation import remote_jobs
 from oneshot.generation import tools
 from oneshot.generation.audio import AUDIO_GENERATION_MODES
 from oneshot.generation.engine_control import cancel_engine_jobs
+from oneshot.generation.job_board_scope import missing_board_jobs
 from oneshot.memory import creative_memory
 from oneshot.providers import catalog as providers
 from oneshot.storage import db
@@ -249,8 +250,10 @@ async def jobs(req):
     for i in ids:
         if i not in JOBS or (JOBS[i].get("meta") or {}).get("uid") is None:
             rows[i] = db.one("SELECT * FROM tasks WHERE id=?", i)
-    ids = [i for i in ids if (i in JOBS or rows.get(i)) and (u["role"] == "admin" or
+    allowed = [i for i in ids if (i in JOBS or rows.get(i)) and (u["role"] == "admin" or
            ((JOBS.get(i, {}).get("meta") or {}).get("uid") or (rows.get(i) or {}).get("user_id")) == u["id"])]
+    out = missing_board_jobs(req, set(ids) - set(allowed), JOBS, rows)
+    ids = allowed
     queue_order = []
     comfy_ids = [i for i in ids if not (JOBS.get(i, {}).get("out_ref") or i[:1] in "xrtp" and len(i) == 13
                                         or i.startswith("r") and len(i) == 25)]
@@ -261,7 +264,6 @@ async def jobs(req):
             queue_order = [x[1] for x in q.get("queue_running", [])] + [x[1] for x in sorted(q.get("queue_pending", []), key=lambda x: x[0])]
         except Exception:
             pass
-    out = {}
     for i in ids:
         j = JOBS.get(i)
         row = rows.get(i)
@@ -289,8 +291,6 @@ async def jobs(req):
             except Exception:
                 pass
         r = {k: j.get(k) for k in ("state", "value", "max", "node", "error", "outputs", "meta", "prep", "phase", "engine_queue")}
-        if j.get("cancel_pending"):
-            r.update(state="running", error=None, phase="cancelling")
         if j["state"] == "queued" and i in queue_order:
             r["ahead"] = queue_order.index(i)
             r["eta"] = round(sum(remaining(JOBS[x]) if x in JOBS else 90 for x in queue_order[:r["ahead"] + 1]))
@@ -306,7 +306,7 @@ async def jobs(req):
 
 async def cancel(req):
     u = req["user"]
-    eng, remote = [], []
+    eng, notices = [], []
     for i in (await req.json()).get("ids", []):
         if not isinstance(i, str):
             continue
@@ -325,10 +325,9 @@ async def cancel(req):
         job.update(state="error", error=message, cancel=True)
         log_end(job)
         if message != "已取消":
-            job["cancel_pending"] = True
-            remote.append(job)
-    await asyncio.gather(cancel_engine_jobs(req.app, eng), *(remote_jobs.confirm_cancellation(req.app, job) for job in remote))
-    return web.json_response({"ok": True, "notices":list(dict.fromkeys(job["error"] for job in remote))})
+            notices.append(message)
+    await cancel_engine_jobs(req.app, eng)
+    return web.json_response({"ok": True, "notices":list(dict.fromkeys(notices))})
 
 def video_job_details(meta):
     details = {key:meta[key] for key in ("mode","mode_name","provider","model","resolution") if isinstance(meta.get(key),str)}

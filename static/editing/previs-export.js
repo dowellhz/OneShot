@@ -20,6 +20,7 @@ function pvUpdateRenderState(n) {
   stop.hidden=!E.guideBatch;
   stop.disabled=!!E.guideBatch?.stopping;
   pvElement("[data-pv-close]").disabled=busy;
+  pvElement("[data-pv-update-frame]").disabled=!!E.frameSave;
   pvElement("fieldset").disabled=busy;
 }
 
@@ -146,6 +147,7 @@ async function pvUpdateEditedFrame(E) {
     const updated = mediaVersion({...asset,w,h},{source:"previs-frame",mode:"白模机位截帧",
       previs_frame:{source_node:E.n.id,tick}});
     if (!pvCommit(E,()=>{
+      pauseStoryboardFollowers(image,undefined,{activeOnly:true,waitForSave:true});
       image.versions.push(updated);
       image.cur=image.versions.length-1;
       image.data.previs_composition={ref:updated.ref};
@@ -153,9 +155,36 @@ async function pvUpdateEditedFrame(E) {
       render(image); refreshDownstream(image);
     })) return;
     loadAssets();
-    pvStatus(OneShotI18n.t("已更新原节点的白模构图"));
+    E.frameSave={node:image.id,ref:updated.ref};
+    await pvConfirmFrameSave(E);
   } catch(error) {
     pvStatus(error.message);
+  } finally {
+    E.sending=false;
+    pvUpdateRenderState(E.n);
+  }
+}
+
+async function pvConfirmFrameSave(E) {
+  pvElement("[data-pv-retry-save]").hidden=true;
+  pvStatus(OneShotI18n.t("构图已更新，正在保存画布…"));
+  await flushSave();
+  if (PV.editor!==E || boardId!==E.board) return;
+  const stored=AC.base.get(E.board)?.nodes?.find(n=>n.id===E.frameSave.node);
+  const saved=stored?.data?.previs_composition?.ref===E.frameSave.ref &&
+    stored.versions.some(version=>version.ref===E.frameSave.ref);
+  if (saved) E.frameSave=null;
+  pvElement("[data-pv-retry-save]").hidden=saved;
+  pvStatus(OneShotI18n.t(saved ? "已保存原节点的新白模构图" : "构图已更新，但画布保存失败。可以重试保存。"));
+}
+
+async function pvRetryFrameSave(E) {
+  if (!E.frameSave || !pvValidNode(E)) return;
+  E.sending=true;
+  pvUpdateRenderState(E.n);
+  try {
+    save();
+    await pvConfirmFrameSave(E);
   } finally {
     E.sending=false;
     pvUpdateRenderState(E.n);

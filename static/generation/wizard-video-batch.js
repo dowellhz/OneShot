@@ -81,7 +81,8 @@ async function runWizardVideoBatch(run, script, {active,persist,wait}) {
       let attached = false;
       for (const receipt of status.entries) {
         const entry = snapshots.get(receipt.node), media = node(receipt.node);
-        if (!entry || !media || receipt.state==="superseded" || entry.attached || !receipt.result || media.job || curV(media)?.ref !== entry.previous) continue;
+        if (!entry || !media || receipt.state==="superseded" || entry.attached || !receipt.result || media.job ||
+            media.frame_follow || curV(media)?.ref !== entry.previous) continue;
         rememberVideoVersion(media);
         applyCanvasGenerationReceipt(media,receipt.result,entry.snapshot);
         entry.attached = attached = true;

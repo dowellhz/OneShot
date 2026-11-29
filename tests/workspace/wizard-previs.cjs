@@ -57,8 +57,24 @@ module.exports = async function wizardPrevis({assert, equal, evaluate, englishSm
       pvChangePose(PV.editor,{x:2});
       pvFramePng=async()=>new Blob(["blockout"],{type:"image/png"});
       const updatedRef="input:h3studio/updated-whitebox.png";
-      ewUpload=async()=>({ref:updatedRef,url:"/media?ref="+updatedRef});
-      await pvUpdateEditedFrame(PV.editor);
+      let uploads=0;
+      ewUpload=async()=>{uploads++;return {ref:updatedRef,url:"/media?ref="+updatedRef};};
+      const downstream=addNode("video",1300,100), pinned=addNode("video",1300,400), finished=addNode("video",1300,700);
+      downstream.job={ids:["older-job"],t0:Date.now()}; pinned.job={ids:["pinned-job"],t0:Date.now()};
+      finished.versions=[{ref:"output:h3studio/already-finished.mp4",source:"gen"}]; finished.cur=0;
+      B.edges.push({from:middle.id,to:downstream.id,role:"first"},{from:middle.id,to:pinned.id,role:"first",ref:whitebox.ref},
+        {from:middle.id,to:finished.id,role:"first"});
+      const fetchBefore=window.fetch;
+      window.fetch=(url,options)=>options?.method==="PUT" && String(url).startsWith("/api/board/")
+        ? Promise.resolve({ok:false,status:503,json:async()=>({error:"fixture save outage"})}) : fetchBefore(url,options);
+      let retryState;
+      try {
+        await pvUpdateEditedFrame(PV.editor);
+        retryState=[!!PV.editor.frameSave,!pvElement("[data-pv-retry-save]").hidden];
+      } finally { window.fetch=fetchBefore; }
+      await pvRetryFrameSave(PV.editor);
+      const saved=[!PV.editor.frameSave,pvElement("[data-pv-retry-save]").hidden,uploads];
+      const downstreamState=[!!downstream.job?.follow_discard,frameFollowStatus(downstream),!!pinned.frame_follow,!!finished.frame_follow];
       const newGuide=imageCanvasRequest(middle,"At the table")?.request?.images?.find(item=>item.image_use==="composition");
       const updated=[curV(middle).ref,curV(middle).previs_frame.tick,newGuide?.ref,source.data.previs.camera.at(-1).x];
       closePrevis();
@@ -73,7 +89,8 @@ module.exports = async function wizardPrevis({assert, equal, evaluate, englishSm
       return {initial,selected,optionLabel,controlLabel,stopped,afterStop,renders,firstRenders,
         firstReady:storyboardFrameReady(first),shared:first===second, dimensions:[curV(second).w,curV(second).h],
         composition:request?.images.find(image=>image.image_use==="composition")?.ref,prompt:request?.prompt,
-        buttonLabel,explicit:[explicit?.source_node===source.id,explicit?.tick],opened,legacy,updated,copiedSource,generatedHasButton};
+        buttonLabel,explicit:[explicit?.source_node===source.id,explicit?.tick],opened,legacy,updated,copiedSource,
+        generatedHasButton,downstreamState,retryState,saved};
     } finally {
       W = saved.wizard; B.wiz = saved.wiz; pvFramePng = saved.png; ewUpload = saved.upload; restore(before);
     }
@@ -94,6 +111,10 @@ module.exports = async function wizardPrevis({assert, equal, evaluate, englishSm
   equal(result.legacy,[true,0],"older images without a recorded time open without guessing from the edited screenplay");
   equal(result.updated,["input:h3studio/updated-whitebox.png",67,"input:h3studio/updated-whitebox.png",2],
     "the new still is appended and pinned as the next generation input");
+  equal(result.downstreamState,[true,"blocked",false,false],
+    "active floating jobs discard outdated inputs and wait for artwork, while pinned or completed jobs stay intact");
+  equal(result.retryState,[true,true],"an unsuccessful save stays retryable in the editor");
+  equal(result.saved,[true,true,1],"retry persists the same composition without another upload");
   equal(result.copiedSource,true,"copied legacy frames resolve to the copied white-model scene");
   equal(result.generatedHasButton,false,"regular generated images keep their normal editing controls");
 };

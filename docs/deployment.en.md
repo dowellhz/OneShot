@@ -9,7 +9,7 @@ python3 scripts/release_manifest.py build --commit HEAD --output /tmp/oneshot-re
 python3 scripts/release_manifest.py publish --root . --manifest /tmp/oneshot-release.json
 ```
 
-`publish` checks the installed runtime files before writing `static/release.json`. Read `/static/release.json` on the running service to see the commit, scope, and file SHA-256 hashes. Add `--scope web` when the web service is deployed independently. When rolling back, publish the matching manifest after restoring the runtime files.
+`publish` reconstructs the complete file list from Git, checks the installed files, and writes `static/release.json`. If the runtime is installed separately, pass `--repository /path/to/checkout` for a trusted Git checkout containing the commit. Read `/static/release.json` on the running service to see the commit, scope, and file SHA-256 hashes. Add `--scope web` when deploying the web service independently. When rolling back, publish the matching manifest after restoring the runtime files.
 
 ## H3 BF16 and H3-Image
 

@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 from urllib.error import URLError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,11 +35,17 @@ class Fixture(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         if path == "/":
             self.path = "/static/index.html"
         if not path.startswith("/api/"):
             return super().do_GET()
+        if path == "/api/jobs":
+            query = parse_qs(url.query)
+            missing = query.get("board")==["browser-test"] and query.get("ids")==["lost-browser-job"]
+            return self.reply({"lost-browser-job": {"state":"error", "unavailable":True,
+                "error":"此画布的任务已不可用，请重试"}} if missing else {})
         responses = {
             "/api/me": {"id": 1, "role": "admin", "name": "Browser tests"},
             "/api/board/browser-test": BOARD,
@@ -154,7 +160,11 @@ def browser_test(site, driver_url, chrome):
         wait(lambda: js("return !PV.editor.sending && node('frame').versions.length===2;"))
         assert js("""const frame=node('frame'), updated=curV(frame);
             return updated.previs_frame.tick===38 && updated.ref===frame.data.previs_composition.ref;""")
-        print("Chromium passed: overlapping prompt, exact frame, cancelled drag, and composition update on the original node.")
+        click("[data-pv-close]")
+        js("const n=node('frame');n.job={ids:['lost-browser-job'],t0:Date.now()};renderJob(n);void poll();")
+        wait(lambda: js("""return !node('frame').job &&
+            $('.errbox',els.get('frame')).textContent.includes('任务已不可用');"""))
+        print("Chromium passed: overlapping prompt, cancelled drag, composition update, and missing job recovery.")
     finally:
         if session:
             driver("/session/" + session, method="DELETE")
