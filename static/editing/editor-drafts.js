@@ -5,7 +5,7 @@ function ewDraftKey(E,ref) { return `oneshot.draft.${ME_USER?.id || "current"}.$
 function ewSnapshot(E) {
   if (!E.ref || !E.image || E.restoring) return null;
   const values={}; for(const id of ["iePrompt","ieProvider","ieBrush","ieFeather","ieStrength","ieBrightness","ieContrast","ieSaturation","iePadLeft","iePadRight","iePadTop","iePadBottom","ieBackend","ieDenoise","ieSteps","ieSeed",...relightInputIds,...imageCameraDraftIds,...pixelSizeFields]) values[id]=$("#"+id).value;
-  return {ref:E.ref,mode:E.mode,tool:E.tool,strokes:E.strokes,redo:E.redo,crop:E.crop,values,layers:E.layers,activeLayer:E.activeLayer,samPoints:E.samPoints,zoom:E.zoom,pan:E.pan,
+  return {ref:E.ref,mode:E.mode,tool:E.tool,strokes:E.strokes,redo:E.redo,crop:E.crop,values,layers:E.layers,activeLayer:E.activeLayer,samPoints:E.samPoints,zoom:E.zoom,pan:E.pan,characterStyle:characterStyleDraft(E),
     pixelSize:{open:$("#iePixelSize").open,locked:$("#iePixelLock").checked,anchor:E.pixelAnchor},updated:Date.now()};
 }
 function ewScheduleDraft(immediate=false) {
@@ -21,12 +21,12 @@ function ewFlushDraft(E) {
   E.draftChain=E.draftChain.catch(()=>{}).then(async()=>{
     const r=await fetch(ewDraftUrl(E),{method:"PUT",headers:{"Content-Type":"application/json"},body});
     if(!r.ok) throw new Error(localSaved ? "草稿已暂存到当前浏览器" : "草稿保存失败，请保留编辑窗口后重试");
-    if(IMAGE_EDITOR===E) $("#ieDraftState").textContent="草稿已保存";
-  }).catch(err=>{ if(IMAGE_EDITOR===E) $("#ieDraftState").textContent=err.message || "草稿已保留在当前浏览器"; });
+    if(IMAGE_EDITOR===E) $("#ieDraftState").textContent=OneShotI18n.t("草稿已保存");
+  }).catch(err=>{ if(IMAGE_EDITOR===E) $("#ieDraftState").textContent=OneShotI18n.t(err.message || "草稿已保留在当前浏览器"); });
   return E.draftChain;
 }
 async function ewRestoreDraft(E) {
-  const ref=E.ref; E.restoring=true; $("#ieDraftState").textContent="正在恢复草稿…";
+  const ref=E.ref; E.restoring=true; $("#ieDraftState").textContent=OneShotI18n.t("正在恢复草稿…");
   let remote=null,local=null;
   try { const r=await fetch(ewDraftUrl(E,ref)); if(r.ok) remote=await r.json(); } catch {}
   try { local=JSON.parse(localStorage.getItem(ewDraftKey(E,ref))); } catch {}
@@ -44,10 +44,11 @@ async function ewRestoreDraft(E) {
         E.pixelAnchor=draft.pixelSize.anchor;E.pixelBasis=null;
       }
       E.tool=["brush","rect","erase","smart"].includes(draft.tool) ? draft.tool : "brush";
-      ieMode(["region","whole","outpaint","local","layers","relight","relight_ai","camera","upscale"].includes(draft.mode) ? draft.mode : "region");
+      characterStyleSet(E,draft.characterStyle || {});
+      ieMode(["region","whole","outpaint","local","layers","relight","relight_ai","camera","upscale","character-style"].includes(draft.mode) ? draft.mode : "region");
       await ewPreload(E,[...E.layers.map(x=>x.ref),...[...E.strokes,...E.redo].filter(x=>x.tool==="mask").map(x=>x.ref)]);
-      ieRebuildMask(); $("#ieDraftState").textContent="已恢复编辑草稿";
-    } else $("#ieDraftState").textContent="草稿自动保存";
+      ieRebuildMask(); $("#ieDraftState").textContent=OneShotI18n.t("已恢复编辑草稿");
+    } else $("#ieDraftState").textContent=OneShotI18n.t("草稿自动保存");
     await ewPreload(E,E.layers.map(l=>l.ref));ewRefreshControls(); relightRefresh(); imageCameraRefresh(); ewRenderLayers();
   } finally { E.restoring=false; ieSync(); ieDraw(); }
 }

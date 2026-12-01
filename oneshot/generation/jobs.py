@@ -12,7 +12,7 @@ import aiohttp
 from aiohttp import web
 
 from oneshot import config
-from oneshot.editing import audio_separation, image_editor
+from oneshot.editing import audio_separation, character_style, image_editor
 from oneshot.generation import generation_watermark
 from oneshot.generation import remote_jobs
 from oneshot.generation import tools
@@ -45,6 +45,8 @@ def attach_image_edit(j, p):
             mode_name = "图片换机位"
         elif recipe.get("relight"):
             mode_name = "图片重新布光"
+        elif recipe.get("character_style") in character_style.LABELS:
+            mode_name = character_style.LABELS[recipe["character_style"]]
         j["meta"]["mode_name"] = mode_name
         if spec.get("recipe", {}).get("backend") == "native":
             j["meta"]["mode_name"] += " · 原生遮罩"

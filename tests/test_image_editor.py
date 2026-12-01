@@ -81,6 +81,53 @@ class EditAPI(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status, 200)
         self.assertEqual((await r.json())["w"], 192)
 
+    async def test_character_styling_submits_reference_after_mask_guide_and_preserves_source(self):
+        ref = editor.save(self.root, Image.new("RGB", (128, 96), "red"), kind="input")["ref"]
+        outfit = {**self.payload(), "character_style": "outfit", "prompt": "", "images": [{"ref": ref}]}
+        hair = {**self.payload(), "character_style": "hair", "prompt": "深棕色齐肩卷发"}
+
+        with patch.object(image_routes.generation_requests, "generate_request", side_effect=lambda *_: web.json_response({})) as submit:
+            for payload in (outfit, hair):
+                response = await self.client.post("/api/image-edit/generate", json=payload)
+                self.assertEqual(response.status, 200, await response.text())
+
+        outfit_request, hair_request = [call.args[1] for call in submit.await_args_list]
+        self.assertEqual(outfit_request["images"][2:], outfit["images"])
+        self.assertIn("@图2 的粉色覆盖区", outfit_request["prompt"])
+        self.assertIn("采用 @图3 的服装", outfit_request["prompt"])
+        self.assertIn("保持五官、发型、体型、姿势", outfit_request["prompt"])
+        self.assertEqual(len(hair_request["images"]), 2)
+        self.assertIn("保持同一人物的五官", hair_request["prompt"])
+        self.assertIn(hair["prompt"], hair_request["prompt"])
+
+        spec = outfit_request["_image_edit"]
+        x0, y0, x1, y1 = spec["bounds"]
+        candidate = editor.save(self.root, Image.new("RGB", (x1 - x0, y1 - y0), "green"))
+        output = editor.composite(self.root, spec, [candidate])[0]
+        image = editor.load(self.root, output["ref"])
+        self.assertEqual(image.getpixel((15, 15)), editor.load(self.root, self.source).getpixel((15, 15)))
+        self.assertEqual(image.getpixel((75, 75)), (0, 128, 0, 255))
+        recipe = output["extra"]["edit"]["recipe"]
+        self.assertEqual(recipe["character_style"], "outfit")
+        self.assertEqual(recipe["images"], outfit["images"])
+        self.assertEqual(editor.prepare(self.root, recipe)["prompt"], outfit_request["prompt"])
+
+    async def test_character_styling_rejects_invalid_requests_and_unauthorized_references(self):
+        ref = editor.save(self.root, Image.new("RGB", (128, 96), "red"), kind="input")["ref"]
+        style = {**self.payload(), "character_style": "outfit"}
+        with patch.object(image_routes.generation_requests, "generate_request") as submit:
+            for fields in ({"character_style": []}, {"mode": "whole"}, {"backend": "native"},
+                           {"prompt": ""}, {"images": [{"ref": ref}, {"ref": ref}]},
+                           {"images": [{"ref": self.source}]}):
+                with self.subTest(fields=fields):
+                    response = await self.client.post("/api/image-edit/generate", json={**style, **fields})
+                    self.assertEqual(response.status, 400, await response.text())
+            with patch.object(media_routes, "can_read_media", side_effect=lambda user, media_ref: media_ref != ref):
+                response = await self.client.post("/api/image-edit/generate", json={**style, "images": [{"ref": ref}]},
+                                                  headers={"X-Test-Role": "user"})
+                self.assertEqual(response.status, 403, await response.text())
+            submit.assert_not_called()
+
     async def test_openraster_download_keeps_editable_layers_and_matching_preview(self):
         top = editor.save(self.root, Image.new("RGBA", (9, 6), (170, 20, 60, 180)))["ref"]
         hidden = editor.save(self.root, Image.new("RGBA", (6, 6), (0, 255, 30, 255)))["ref"]

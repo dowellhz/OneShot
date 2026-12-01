@@ -44,6 +44,7 @@
 #imageEditor select, #imageEditor input[type=number] { min-height:34px; }
 #imageEditor textarea { resize:vertical; min-height:100px; line-height:1.6; }
 #imageEditor textarea::placeholder { color:var(--faint); }
+#imageEditor #ieStylePreview { display:block; width:100%; height:84px; margin-top:8px; object-fit:contain; border-radius:9px; background:var(--bg); }
 #imageEditor .ie-row { display:flex; gap:6px; margin:10px 0; }
 #imageEditor .ie-row button { flex:1; padding:6px 4px; }
 #imageEditor #ieLayerBatch { margin:10px 0; padding:8px 10px 0; min-width:0; border:1px solid var(--line); border-radius:9px; }

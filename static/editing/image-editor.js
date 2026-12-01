@@ -3,6 +3,7 @@
 // leaves queued jobs attached to the node, so progress survives a page reload.
 let IMAGE_EDITOR = null;
 const IE_WINDOW = { rect:null, maximized:false, collapsed:false, dock:"" };
+const ieUsesSelection = mode => mode === "region" || mode === "character-style";
 
 function ieFitWindow(rect, viewport={w:innerWidth,h:innerHeight}) {
   const maxW=Math.max(1,viewport.w-16), maxH=Math.max(1,viewport.h-16);
@@ -34,9 +35,9 @@ function ieApplyWindow() {
     r.x=Math.max(8,Math.min(innerWidth-w-8,r.x)); r.y=Math.max(8,Math.min(innerHeight-h-8,r.y));
     Object.assign(host.style,{left:r.x+"px",top:r.y+"px",width:w+"px",height:"auto"});
   } else Object.assign(host.style,{left:r.x+"px",top:r.y+"px",width:r.w+"px",height:r.h+"px"});
-  $("#ieMaximize").textContent=IE_WINDOW.maximized ? "还原" : "最大化";
+  $("#ieMaximize").textContent=OneShotI18n.t(IE_WINDOW.maximized ? "还原" : "最大化");
   $("#ieMaximize").setAttribute("aria-pressed",String(IE_WINDOW.maximized));
-  $("#ieCollapse").textContent=IE_WINDOW.collapsed ? "展开" : "收起";
+  $("#ieCollapse").textContent=OneShotI18n.t(IE_WINDOW.collapsed ? "展开" : "收起");
   $("#ieCollapse").setAttribute("aria-expanded",String(!IE_WINDOW.collapsed));
   $(".ie-layout",host).hidden=IE_WINDOW.collapsed;
   ieDraw();
@@ -84,19 +85,20 @@ function ieInitWindow(host) {
 function initImageEditor() {
   const host = document.createElement("section");
   host.id = "imageEditor";
-  host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "false"); host.setAttribute("aria-label", "图像编辑浮动窗口");
+  host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "false"); host.setAttribute("aria-label", OneShotI18n.t("图像编辑浮动窗口"));
   host.innerHTML = OneShotI18n.html`<header class="ie-top" title="拖动标题栏移动窗口，双击最大化或还原"><strong>图像编辑</strong><span class="ie-name"></span><span class="ie-meta"></span><span class="ie-spacer"></span>
     <select id="ieDock" aria-label="窗口停靠"><option value="">浮动</option><option value="left">靠左</option><option value="right">靠右</option></select><button id="ieCompare" title="按住查看打开编辑器时的原图">对比原图</button><button id="ieCollapse" aria-expanded="true">收起</button><button id="ieMaximize" aria-pressed="false">最大化</button><button id="ieClose" aria-label="关闭图像编辑窗口" title="关闭窗口，生成任务会继续">关闭</button></header>
     <div class="ie-statusbar" hidden><div class="ie-status" role="status" aria-live="polite"><span id="ieStatusText"></span>
       <div id="ieProgress" class="ie-progress" role="progressbar" aria-label="图像编辑进度" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div></div>
       <button id="ieCancel" hidden>取消生成</button></div>
     <div class="ie-layout"><div class="ie-main">${ewToolbarHTML()}<div class="ie-stage"><canvas class="ie-canvas" aria-label="图片编辑画布"></canvas><span id="ieBrushCursor" hidden></span><span class="ie-stage-note"></span></div><div class="ie-history-actions"><span id="ieDraftState">草稿自动保存</span><span class="ie-spacer"></span><button id="ieReuse">复用参数</button><button id="ieRetry" hidden>重新生成</button></div><div class="ie-history" aria-label="历史版本"></div></div>
-    <aside class="ie-side"><div class="ie-group-title">编辑方式</div><div class="ie-tabs"><button data-mode="region" class="on">局部重绘</button><button data-mode="whole">整图编辑</button><button data-mode="outpaint">智能扩图</button><button data-mode="local">裁剪 / 调色</button><button data-mode="upscale">智能放大</button><button data-mode="relight">布光</button><button data-mode="camera">换机位</button><button data-mode="layers">图层 / 抠图</button></div>
+    <aside class="ie-side"><div class="ie-group-title">编辑方式</div><div class="ie-tabs"><button data-mode="region" class="on">局部重绘</button><button data-mode="whole">整图编辑</button><button data-mode="character-style">人物造型</button><button data-mode="outpaint">智能扩图</button><button data-mode="local">裁剪 / 调色</button><button data-mode="upscale">智能放大</button><button data-mode="relight">布光</button><button data-mode="camera">换机位</button><button data-mode="layers">图层 / 抠图</button></div>
+    ${characterStyleHTML()}
     <div class="ie-section on" data-section="region"><div class="ie-row"><button data-tool="brush" class="on">画笔</button><button data-tool="rect">矩形</button><button data-tool="erase">擦除</button><button data-tool="smart" title="点击选中物体，Shift 点击排除">智能选物</button></div>
       <label class="ie-label" for="ieBrush">画笔大小 <output id="ieBrushValue">64 px</output></label><input id="ieBrush" type="range" min="4" max="512" value="64">
       <div class="ie-row"><button id="ieUndoMask">撤销</button><button id="ieRedoMask">重做</button><button id="ieClearMask">清空</button><button id="ieInvertMask">反选</button></div>
       <label class="ie-label" for="ieFeather">边缘羽化 <output id="ieFeatherValue">8 px</output></label><input id="ieFeather" type="range" min="0" max="64" value="8">
-      <div class="ie-row"><button id="ieCutSelection">选区转透明图层</button></div><p class="ie-note">粉色区域会被修改，选区外像素保持原样。可用于替换物体、修改服装或修复细节。</p></div>
+      <div class="ie-row" id="ieCutSelectionRow"><button id="ieCutSelection">选区转透明图层</button></div><p class="ie-note" id="ieRegionNote">粉色区域会被修改，选区外像素保持原样。可用于替换物体、修改服装或修复细节。</p></div>
     <div class="ie-section" data-section="outpaint"><p class="ie-note">向四周延伸画面，原图区域保持原样。边距单位：像素。</p><div class="ie-padding">
       <label>左<input id="iePadLeft" type="number" min="0" max="2048" step="32" value="128"></label><label>右<input id="iePadRight" type="number" min="0" max="2048" step="32" value="128"></label>
       <label>上<input id="iePadTop" type="number" min="0" max="2048" step="32" value="0"></label><label>下<input id="iePadBottom" type="number" min="0" max="2048" step="32" value="0"></label></div></div>
@@ -156,6 +158,7 @@ function initImageEditor() {
   ewInitEditor(host);
   initRelightControls();
   initImageCamera();
+  initCharacterStyle();
   initPixelSize();
   new ResizeObserver(ieDraw).observe($(".ie-stage", host));
   setInterval(ieSync, 600);
@@ -172,7 +175,7 @@ async function openImageEditor(n) {
   IE_WINDOW.collapsed=false; ieApplyWindow();
   $(".ie-name", $("#imageEditor")).textContent = n.name;
   $("#iePrompt").value="";
-  $("#ieProvider").innerHTML = `<option value="">平台默认图像服务</option>` + (CAPS_LIST.image || []).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("#ieProvider").innerHTML = OneShotI18n.html`<option value="">平台默认图像服务</option>` + (CAPS_LIST.image || []).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   $("#ieProvider").value = n.data.provider || "";
   ieStatus(""); ieResetLocal(); ieMode("region"); ieHistory();
   ewCapabilities(IMAGE_EDITOR);
@@ -194,7 +197,7 @@ function closeImageEditor(restoreSelection=true) {
 
 function ieStatus(message, error=false, progress=null) {
   const host=$("#imageEditor"), bar=$(".ie-statusbar",host), track=$("#ieProgress");
-  $("#ieStatusText").textContent=message;
+  $("#ieStatusText").textContent=OneShotI18n.t(message);
   bar.hidden=!message; bar.classList.toggle("error",error);
   const working=!!(IMAGE_EDITOR?.n.job || IMAGE_EDITOR?.busy);
   track.hidden=!working || error;
@@ -242,20 +245,22 @@ function ieMode(mode, force=false) {
   if(E.agentSelection&&mode!=="region")return ieStatus("请先发送当前选区，或收起窗口后在聊天中停止本轮任务");
   if (E.mode==="layers" && mode!==E.mode) ewCancelLayerDrag(E);
   E.mode=mode; E.drawing=null; E.movingLight=false;
-  const modelLight=mode==="relight_ai", section=modelLight?"relight":mode;
+  const modelLight=mode==="relight_ai", style=mode==="character-style", section=modelLight?"relight":mode;
   $$("[data-mode]",$("#imageEditor")).forEach(b=>b.classList.toggle("on",b.dataset.mode===section));
-  $$("[data-section]",$("#imageEditor")).forEach(b=>b.classList.toggle("on",b.dataset.section===section));
+  $$("[data-section]",$("#imageEditor")).forEach(b=>b.classList.toggle("on",b.dataset.section===section || (style && b.dataset.section==="region")));
   const camera=mode==="camera", structured=camera||modelLight;
   $("#ieSaveLight").hidden=modelLight;
   $("#ieExportLight").hidden=modelLight;
   $("#ieLocateLight").hidden=modelLight || !E.lightExportId || !node(E.lightExportId);
   $("#ieRelightAI").textContent=modelLight?"返回手动布光":"交给模型重打光";
   $("#ieAI").hidden=["local","layers","relight","upscale"].includes(mode); $("#ieBlend").hidden=mode==="outpaint"||structured;
-  $("#iePresets").hidden=$("#ieBackend").hidden=$('label[for="ieBackend"]').hidden=structured;
+  $("#iePresets").hidden=$("#ieBackend").hidden=$('label[for="ieBackend"]').hidden=structured||style;
+  $("#iePrompt").hidden=$('label[for="iePrompt"]').hidden=$("#ieCutSelectionRow").hidden=$("#ieRegionNote").hidden=style;
   $('label[for="iePrompt"]').textContent = structured ? "补充要求（可选）" : "修改要求";
   $("#iePrompt").placeholder=modelLight?"例如：保留眼睛里的高光":camera?"例如：保持原来的灯光方向":
     "例如：把选中的衣服改为深蓝色，保留布料质感和光影";
   ewBackend();
+  if (style) characterStyleRefresh(E);
   ieUpscaleControls(E);
   if(typeof aeEditorControls==="function")aeEditorControls();
   ieDraw();
@@ -316,7 +321,8 @@ function ieHistory() {
   const E=IMAGE_EDITOR; if (!E) return;
   ewUpdateHistoryActions();
   const box=$(".ie-history",$("#imageEditor"));
-  box.innerHTML=E.n.versions.map((v,i)=>`<button data-version="${i}" class="${i===E.n.cur ? "on" : ""}" title="${esc(v.mode || v.prompt || "原始图片")}"><img src="${esc(v.url)}" loading="lazy" alt="版本 ${i+1}"><small>${i+1} · ${esc(v.mode || (v.source==="upload" ? "原图" : "图片"))}</small></button>`).join("");
+  const tr=OneShotI18n.t;
+  box.innerHTML=E.n.versions.map((v,i)=>`<button data-version="${i}" class="${i===E.n.cur ? "on" : ""}" title="${esc(v.mode ? tr(v.mode) : v.prompt || tr("原始图片"))}"><img src="${esc(v.url)}" loading="lazy" alt="${esc(tr("版本 {number}",{number:i+1}))}"><small>${i+1} · ${esc(tr(v.mode || (v.source==="upload" ? "原图" : "图片")))}</small></button>`).join("");
   $$("button",box).forEach(b=>b.onclick=()=>{ if (E.busy || E.n.job || E.agentSelection) return; if (!switchVersion(E.n,+b.dataset.version)) return; E.agentPinnedRef=null; ieLoad(curV(E.n)); ieHistory(); });
 }
 
@@ -384,38 +390,52 @@ async function ieUpscale(scale) {
 
 async function ieGenerate() {
   const E=IMAGE_EDITOR; if (!E?.image || E.busy || E.n.job || E.agentSelection || !canvasCanEdit()) return;
-  const camera=E.mode==="camera", modelLight=E.mode==="relight_ai", structured=camera||modelLight;
-  const prompt=$("#iePrompt").value.trim(); if (!prompt && !structured) return ieStatus("请填写修改要求",true);
-  if (E.mode==="region" && !E.strokes.length) return ieStatus("请先选择要修改的区域",true);
+  const camera=E.mode==="camera", modelLight=E.mode==="relight_ai", style=E.mode==="character-style" ? characterStyleDraft(E) : null;
+  const structured=camera||modelLight||style, selection=ieUsesSelection(E.mode);
+  if (style && (E.restoring || nodeLocked(E.n) || prepping.has(E.n.id))) return;
+  const prompt=(style ? style.description : $("#iePrompt").value).trim();
+  if (style && !prompt && !style.reference) return ieStatus("请输入造型描述或添加参考图",true);
+  if (!prompt && !structured) return ieStatus("请填写修改要求",true);
+  if (selection && !E.strokes.length) return ieStatus("请先选择要修改的区域",true);
   const board=B, sourceRef=E.ref;
+  const current=()=>B===board && node(E.n.id)===E.n && curV(E.n)?.ref===sourceRef && canvasCanEdit() &&
+    (!style || (!nodeLocked(E.n) && !E.n.job));
+  if (style) prepping.add(E.n.id);
   E.busy=true; ieSync(); ieStatus("正在提交编辑任务…");
   try {
-    const ref=await ewFlatten(E);
-    if (structured && (B!==board || node(E.n.id)!==E.n || curV(E.n)?.ref!==sourceRef || !canvasCanEdit()))
-      throw new Error("图片版本或编辑权限已变更，请重新打开编辑器");
-    const p={ref,mode:E.mode,prompt,backend:$("#ieBackend").value,denoise:+$("#ieDenoise").value/100,steps:+$("#ieSteps").value,seed:+$("#ieSeed").value,strength:+$("#ieStrength").value/100,feather:+$("#ieFeather").value,padding:iePadding(),provider:$("#ieProvider").value,board:boardId,label:E.n.name+" · 图像编辑"};
+    const p={mode:E.mode,prompt,backend:$("#ieBackend").value,denoise:+$("#ieDenoise").value/100,steps:+$("#ieSteps").value,seed:+$("#ieSeed").value,strength:+$("#ieStrength").value/100,feather:+$("#ieFeather").value,padding:iePadding(),provider:$("#ieProvider").value,board:boardId,label:E.n.name+" · 图像编辑"};
     if (camera) Object.assign(p,{mode:"whole",backend:"h3",strength:1,camera_view:imageCameraSettings(),
       count:+$("#ieCamCount").value,quality:E.n.data.quality || "4mp",label:E.n.name+" · 换机位"});
     if (modelLight) Object.assign(p,{mode:"whole",backend:"h3",strength:1,relight:relightSettings(),
       quality:E.n.data.quality || "4mp",label:E.n.name+" · 重新布光"});
-    if (E.mode==="region") p.mask=(await ewExportMask(E)).ref;
+    if (style) Object.assign(p,{mode:"region",backend:"h3",character_style:style.kind,
+      images:style.reference ? [style.reference] : [],label:E.n.name+" · "+characterStyleLabels[style.kind]});
+    p.ref=await ewFlatten(E);
+    if (selection) p.mask=(await ewExportMask(E)).ref;
+    if (structured && !current()) throw new Error("图片版本或编辑权限已变更，请重新打开编辑器");
     E.n.data.lastImageEdit={...p}; save(); ewScheduleDraft(true);
     const r=await api("/api/image-edit/generate",p);
-    if (structured && (B!==board || node(E.n.id)!==E.n)) return;
+    if (structured && (B!==board || node(E.n.id)!==E.n)) {
+      if (style) await cancelCanvasJobs(r.ids);
+      return;
+    }
     E.n.data.lastImageEdit.seed=r.meta?.seed ?? p.seed;
     const description= camera?imageCameraPrompt(p.camera_view)+(prompt?"。"+prompt:""):prompt;
-    E.n.job={ids:r.ids,prompt:description||(modelLight?"重新布光":""),t0:Date.now(),st:{}}; save(); render(E.n); showPanel(); poll();
+    E.n.job={ids:r.ids,prompt:description||(style?characterStyleLabels[style.kind]:modelLight?"重新布光":""),t0:Date.now(),st:{}}; save(); render(E.n); showPanel(); poll();
     if (IMAGE_EDITOR===E) ieStatus("已排队，可返回画布继续工作；完成后会保存为新版本");
   } catch(e) { ieStatus(e.message,true); }
-  finally { E.busy=false; ieSync(); }
+  finally { if (style) prepping.delete(E.n.id); E.busy=false; ieSync(); }
 }
 
 function ieSync() {
   const E=IMAGE_EDITOR; if (!E) return;
   if (node(E.n.id)!==E.n && !E.busy) { closeImageEditor(false); return; }
   const busy=E.busy || E.restoring || !!E.n.job || !E.image || !!E.agentSelection;
+  const styleBlocked=busy || !canvasCanEdit() || nodeLocked(E.n) || prepping.has(E.n.id);
   if(typeof aeEditorControls==="function")aeEditorControls();
   for (const id of ["ieGenerate","ieSaveLocal"]) $("#"+id).disabled=busy || !!E.agentSelection;
+  if (E.mode==="character-style") $("#ieGenerate").disabled=styleBlocked;
+  for (const id of characterStyleFields) $("#"+id).disabled=styleBlocked;
   for (const id of [...relightInputIds,"ieSaveLight","ieExportLight","ieResetLight","ieRelightAI"]) $("#"+id).disabled=busy || !canvasCanEdit();
   $("#ieLocateLight").hidden=E.mode!=="relight" || !E.lightExportId || !node(E.lightExportId);
   $("#ieLocateLight").disabled=busy;
@@ -432,12 +452,14 @@ function ieSync() {
   if(typeof aeEditorControls==="function")aeEditorControls();
   if (E.n.job && !E.busy) {
     E.hadJob=true;
+    const tr=OneShotI18n.t;
     const states=Object.values(E.n.job.st || {}), running=states.find(x=>x.state==="running");
     const pct=running?.max>1 && running.value!=null && Number.isFinite(+running.value) ? Math.max(0,Math.min(99,Math.round(running.value/running.max*100))) : null;
     const phase=running?.phase || (pct===100 ? "decoding" : "sampling");
-    const stage=EW_PHASES[phase] || "处理图像";
-    const elapsed=running?.elapsed!=null ? ` · 已用 ${Math.round(running.elapsed)} 秒` : "";
-    ieStatus(running ? stage+(phase==="sampling" && pct!==null ? " · "+pct+"%" : "…")+elapsed : "排队中"+(states[0]?.ahead>0 ? ` · 前面还有 ${states[0].ahead} 个任务` : "")+"，可继续操作画布",false,phase==="sampling" ? Math.min(99,pct ?? 0) : null);
+    const stage=tr(EW_PHASES[phase] || "处理图像");
+    const elapsed=running?.elapsed!=null ? tr(" · 已用 {seconds} 秒",{seconds:Math.round(running.elapsed)}) : "";
+    const queued=states[0]?.ahead>0 ? tr("排队中 · 前面还有 {count} 个任务，继续操作画布不影响生成",{count:states[0].ahead}) : tr("排队中，继续操作画布不影响生成");
+    ieStatus(running ? stage+(phase==="sampling" && pct!==null ? " · "+pct+"%" : "…")+elapsed : queued,false,phase==="sampling" ? Math.min(99,pct ?? 0) : null);
   } else if (E.hadJob && !E.busy) {
     E.hadJob=false;
     const err=$(".errbox",els.get(E.n.id))?.textContent;

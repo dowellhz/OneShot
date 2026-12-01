@@ -64,6 +64,7 @@ function ctxMenu(e) {
     if (pvGuideAvailable(v)) add("previsvideo", "next", "用作动作参考");
     if (n.type === "image") {
       add("edit", "image", "编辑图片（局部重绘 / 扩图 / 裁剪）");
+      if (v.ref && !nodeLocked(n)) add("character-style", "edit", "人物造型");
       add("relight", "edit", "调整图片布光");
       add("image-camera", "video", "图片换机位");
       if (panoramaVersion(v)) add("panorama","panorama","360° 全景预览");

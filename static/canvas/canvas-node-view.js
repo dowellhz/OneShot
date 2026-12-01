@@ -353,6 +353,7 @@ function nodeAction(n, a) {
   }
   else if (a === "hd") hdRedraw(n);
   else if (a === "edit") openImageEditor(n);
+  else if (a === "character-style" && v?.ref && !nodeLocked(n)) return openImageEditor(n).then(()=>{if(IMAGE_EDITOR?.n===n)ieMode("character-style");});
   else if (a === "relight") return openImageEditor(n).then(()=>{if(IMAGE_EDITOR?.n===n)ieMode("relight");});
   else if (a === "image-camera") return openImageEditor(n).then(()=>{if(IMAGE_EDITOR?.n===n)ieMode("camera");});
   else if (a === "image-upscale") return openImageEditor(n).then(()=>{if(IMAGE_EDITOR?.n===n)ieMode("upscale");});

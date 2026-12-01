@@ -14,6 +14,7 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
+from oneshot.editing import character_style
 from oneshot.editing import image_camera
 from oneshot.editing import image_relight
 from oneshot.editing.image_edit_references import edit_reference_prompt, validate_edit_references
@@ -341,7 +342,7 @@ def prepare(root: Path, p: dict) -> dict:
     if camera is not None and light is not None:
         raise ValueError("请分别提交换机位和重新布光")
     prompt = str(p.get("prompt") or "").strip()
-    if (not prompt and camera is None and light is None) or len(prompt) > 8000:
+    if (not prompt and camera is None and light is None and "character_style" not in p) or len(prompt) > 8000:
         raise ValueError("请输入 1–8000 字的修改要求")
     strength = number(p.get("strength"), 0.01, 1, "结果融合比例", 1)
     feather = number(p.get("feather"), 0, 128, "边缘羽化", 8)
@@ -349,10 +350,22 @@ def prepare(root: Path, p: dict) -> dict:
     if backend not in ("h3", "native"):
         raise ValueError("未知重绘引擎")
     references = validate_edit_references(p.get("images", []), backend)
+    style = character_style.validate(p["character_style"], mode, backend) if "character_style" in p else None
+    edit_prompt = prompt
+    if style:
+        if camera is not None or light is not None:
+            raise ValueError("请分别提交人物造型、换机位或布光")
+        if not isinstance(p.get("prompt", ""), str) or not (prompt or references):
+            raise ValueError("请输入造型描述或添加参考图")
+        if len(references) > 1:
+            raise ValueError("人物造型最多使用一张参考图")
+        if references and references[0]["ref"] == p.get("ref"):
+            raise ValueError("请选择另一张图片作为造型参考")
+        edit_prompt = character_style.generation_prompt(style, prompt, bool(references))
     for image in references:
         load(root, image["ref"])
     use_region_guide = mode == "region" and backend != "native"
-    reference_instruction, model_prompt = edit_reference_prompt(prompt, len(references), 1 + use_region_guide)
+    reference_instruction, model_prompt = edit_reference_prompt(edit_prompt, len(references), 1 + use_region_guide)
     count = 1
     if light is not None and (mode != "whole" or backend != "h3" or strength != 1):
         raise ValueError("重新布光需要使用整图编辑并采用完整生成结果")
@@ -422,6 +435,8 @@ def prepare(root: Path, p: dict) -> dict:
     spec["recipe"] = {k: p[k] for k in ("ref", "mask", "mode", "prompt", "strength", "feather", "padding", "seed", "provider", "backend", "denoise", "steps", "memory_views") if k in p}
     if references:
         spec["recipe"]["images"] = references
+    if style:
+        spec["recipe"]["character_style"] = style
     spec["recipe"].setdefault("backend", backend)
     if camera is not None:
         spec["recipe"].update(camera_view=camera,count=count,quality=p.get("quality","4mp"))

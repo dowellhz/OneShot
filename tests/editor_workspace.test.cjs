@@ -17,6 +17,7 @@ const wizardCharacterReference = require('./workspace/wizard-character-reference
 const wizardSuppliedAssets = require('./workspace/wizard-supplied-assets.cjs');
 const generationModelSettings = require('./workspace/version-generation-settings.cjs');
 const mediaServicePicker = require('./workspace/media-service-picker.cjs');
+const characterStyle = require('./workspace/character-style.cjs');
 
 const scenarios = [
  require('./workspace/workspace-navigation.cjs'),
@@ -74,6 +75,7 @@ const scenarios = [
  previsPlacement,
  previsActing,
  wizardPrevisMotion,
+ characterStyle,
 ];
 
 async function run() {
@@ -96,6 +98,7 @@ async function run() {
   await previsPlacement(workspace);
   await previsActing(workspace);
   await wizardPrevisMotion(workspace);
+  await characterStyle(workspace);
   return;
  }
  const scenarioState = {};
