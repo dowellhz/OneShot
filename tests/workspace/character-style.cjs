@@ -38,7 +38,7 @@ module.exports = async function characterStyle(workspace) {
  assert.equal(evaluate('stylePortrait.versions.length'),1);
  equal(evaluate(`[$('#ieStyleReference').value,IMAGE_EDITOR.strokes.length]`), ['output:h3studio/style-jacket.png',1], 'failed submission preserves input');
  await evaluate('ieGenerate()');
- await ready('stylePortrait.versions.length===2 && !IMAGE_EDITOR.loading', 'the result is appended to the image node');
+ await ready('stylePortrait.versions.length===2 && !IMAGE_EDITOR.loading', 'the result is appended to the image node',350);
  const recipe = recipes.at(-1);
  assert.equal(recipe.character_style,'outfit');
  assert.equal(recipe.backend,'h3');
