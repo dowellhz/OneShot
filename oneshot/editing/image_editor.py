@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
-from oneshot.editing import character_style
+from oneshot.editing import character_selection, character_style
 from oneshot.editing import image_camera
 from oneshot.editing import image_relight
 from oneshot.editing.image_edit_references import edit_reference_prompt, validate_edit_references
@@ -355,6 +355,8 @@ def prepare(root: Path, p: dict) -> dict:
     if style:
         if camera is not None or light is not None:
             raise ValueError("请分别提交人物造型、换机位或布光")
+        if mode == "whole" and ("mask" in p or "character_selection" in p):
+            raise ValueError("使用选区或保护遮罩时，请提交局部重绘")
         if not isinstance(p.get("prompt", ""), str) or not (prompt or references):
             raise ValueError("请输入造型描述或添加参考图")
         if len(references) > 1:
@@ -378,6 +380,7 @@ def prepare(root: Path, p: dict) -> dict:
     denoise = number(p.get("denoise"), .1, 1, "重绘强度", .95)
     steps = int(number(p.get("steps"), 10, 50, "采样步数", 25))
     mask = Image.new("L", source.size, 255)
+    protection = None
     if mode == "region":
         mask_im = load(root, p.get("mask", ""))
         if mask_im.size != source.size:
@@ -385,6 +388,9 @@ def prepare(root: Path, p: dict) -> dict:
         mask = mask_im.convert("L")
         if not mask.getbbox():
             raise ValueError("请先用画笔或矩形选择要修改的区域")
+        if style and "character_selection" in p:
+            protection_mask = lambda ref: load(root, ref)
+            mask, protection = character_selection.protect(mask, p["character_selection"], protection_mask)
     elif mode == "outpaint":
         padding = p.get("padding") or {}
         if not isinstance(padding, dict):
@@ -427,6 +433,8 @@ def prepare(root: Path, p: dict) -> dict:
         instruction = image_relight.generation_prompt(light)
         if prompt:
             instruction += " Additional lighting request: "
+    elif style:
+        instruction = "@图1 是待编辑原图。请根据造型要求定位改动部位，保持原构图、背景、光线和画风。输出完整画面。造型要求："
     else:
         instruction = "根据要求编辑 @图1，保持未要求修改的内容和构图一致。要求："
     images.extend(references)
@@ -437,6 +445,8 @@ def prepare(root: Path, p: dict) -> dict:
         spec["recipe"]["images"] = references
     if style:
         spec["recipe"]["character_style"] = style
+    if protection is not None:
+        spec["recipe"]["character_selection"] = protection
     spec["recipe"].setdefault("backend", backend)
     if camera is not None:
         spec["recipe"].update(camera_view=camera,count=count,quality=p.get("quality","4mp"))

@@ -16,6 +16,7 @@ from oneshot.canvas import routes as canvas_routes
 from oneshot.canvas.board_store import BOARD_ID as _ID
 from oneshot.canvas.board_store import board_meta
 from oneshot.canvas.board_store import can_see
+from oneshot.editing import character_selection_routes
 from oneshot.editing import image_editor
 from oneshot.editing import image_upscale
 from oneshot.generation import requests as generation_requests
@@ -134,6 +135,7 @@ async def image_edit_capabilities(req):
     except Exception:
         pass
     capabilities["upscale"] = await asyncio.to_thread(image_upscale.available_scales, config.IMAGE_UPSCALE_MODELS)
+    capabilities["character_selection"] = character_selection_routes.available()
     return web.json_response(capabilities)
 
 

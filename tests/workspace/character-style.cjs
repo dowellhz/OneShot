@@ -21,9 +21,13 @@ module.exports = async function characterStyle(workspace) {
   $('#ieStyleReference').value=styleCoat.versions[0].ref;
   $('#ieStyleReference').dispatchEvent(new Event('change',{bubbles:true}));`);
  assert.equal(evaluate(`$('#ieStyleReference').selectedOptions[0].textContent`), `Jacket <A> · ${englishSmoke ? 'Version' : '版本'} 1`);
- const requestCount = recipes.length;
+ assert.equal(evaluate(`$('#ieStyleScopeNote').hidden`),false);
  await evaluate('ieGenerate()');
- assert.equal(recipes.length, requestCount, 'a style request requires a selection');
+ await ready('stylePortrait.versions.length===2 && !IMAGE_EDITOR.loading', 'the model locates a style edit without a selection',350);
+ assert.equal(recipes.at(-1).mode,'whole');
+ assert.ok(!Object.hasOwn(recipes.at(-1),'mask') && !Object.hasOwn(recipes.at(-1),'character_selection'));
+ await evaluate(`$('#ieReuse').onclick()`);
+ assert.equal(evaluate('IMAGE_EDITOR.strokes.length'),0,'a whole-image recipe restores without a selection');
  evaluate(`$('[data-tool=rect]').click();
   { const canvas=$('.ie-canvas'), r=canvas.getBoundingClientRect(), {tx,ty,scale}=IMAGE_EDITOR.view;
     const pointer=(type,x,y)=>canvas.dispatchEvent(new MouseEvent(type,{button:0,clientX:r.left+tx+x*scale,clientY:r.top+ty+y*scale}));
@@ -35,10 +39,10 @@ module.exports = async function characterStyle(workspace) {
   ['character-style','outfit','output:h3studio/style-jacket.png','rect'], 'the selection and pinned version survive reopening');
  w.__failNext = true;
  await evaluate('ieGenerate()');
- assert.equal(evaluate('stylePortrait.versions.length'),1);
+ assert.equal(evaluate('stylePortrait.versions.length'),2);
  equal(evaluate(`[$('#ieStyleReference').value,IMAGE_EDITOR.strokes.length]`), ['output:h3studio/style-jacket.png',1], 'failed submission preserves input');
  await evaluate('ieGenerate()');
- await ready('stylePortrait.versions.length===2 && !IMAGE_EDITOR.loading', 'the result is appended to the image node',350);
+ await ready('stylePortrait.versions.length===3 && !IMAGE_EDITOR.loading', 'the result is appended to the image node',350);
  const recipe = recipes.at(-1);
  assert.equal(recipe.character_style,'outfit');
  assert.equal(recipe.backend,'h3');
@@ -58,6 +62,28 @@ module.exports = async function characterStyle(workspace) {
  assert.ok(evaluate(`$('#ieStyleReference').value.startsWith('input:h3studio/')`));
  assert.equal(evaluate(`$('#ieStyleReference').selectedOptions[0].textContent`),'style-hair.png');
  assert.equal(evaluate(`$('#ieStyleDescription').value`),'齐肩卷发');
+ await ready(`!$('#ieStyleSelect').disabled`, 'automatic selection is available');
+ assert.equal(evaluate(`$('#ieStyleSelect').textContent`), englishSmoke ? 'Select hair automatically' : '自动选头发');
+ await evaluate(`$('#ieStyleSelect').onclick()`);
+ assert.equal(w.__styleSelections[0].kind,'hair');
+ assert.equal(evaluate(`$('#ieProtectFace').disabled`),false);
+ evaluate(`$('#ieStyleRadius').value=28;$('#ieProtectFace').click()`);
+ await evaluate(`$('#ieStyleExpand').onclick()`);
+ assert.equal(w.__styleSelections[1].radius,28);
+ assert.ok(w.__styleSelections[1].mask);
+ evaluate(`$('#ieUndoMask').click()`);
+ assert.equal(evaluate(`IMAGE_EDITOR.strokes.at(-1).ref`),'output:h3studio/style-auto.png');
+ evaluate(`$('#ieRedoMask').click();closeImageEditor()`);
+ await evaluate('openImageEditor(stylePortrait)');
+ equal(evaluate(`[$('#ieStyleRadius').value,$('#ieProtectFace').checked,$('#ieProtectSkin').checked,IMAGE_EDITOR.strokes.at(-1).ref]`),
+  ['28',false,true,'output:h3studio/style-expanded.png'], 'expansion and protections survive reopening');
+ await evaluate('ieGenerate()');
+ await ready('stylePortrait.versions.length===4 && !IMAGE_EDITOR.loading', 'the protected edit becomes a new version',350);
+ assert.deepEqual(recipes.at(-1).character_selection,{radius:28,protect_face:false,protect_skin:true,
+  face_ref:'output:h3studio/style-face.png',skin_ref:'output:h3studio/style-skin.png'});
+ await evaluate(`$('#ieReuse').onclick()`);
+ equal(evaluate(`[$('#ieStyleRadius').value,$('#ieProtectFace').checked,$('#ieProtectSkin').checked,characterSelectionRegions(IMAGE_EDITOR).face_ref]`),
+  ['28',false,true,'output:h3studio/style-face.png']);
  evaluate('closeImageEditor();');
- console.log('Character styling passed: menu, validation, selection, pinned reference, failure recovery, result, parameter reuse and upload.');
+ console.log('Character styling passed: menu, pinned reference, recovery, upload, automatic selection, expansion, undo, and draft and version protection.');
 };

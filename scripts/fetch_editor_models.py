@@ -25,21 +25,33 @@ UPSCALE_CHECKSUMS = {
 }
 
 
+CHARACTER_SELECTION_MODEL = "selfie_multiclass_256x256.tflite"
+CHARACTER_SELECTION_URL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/"
+CHARACTER_SELECTION_CHECKSUM = "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0"
+
+
+def fetch_checked(path, url, checksum):
+    if path.is_file() and digest(path) == checksum:
+        return
+    with urllib.request.urlopen(url, timeout=30) as response:
+        weights = response.read()
+    if hashlib.sha256(weights).hexdigest() != checksum:
+        raise RuntimeError("模型校验失败：" + path.name)
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as output:
+        partial = Path(output.name)
+        try:
+            output.write(weights)
+            output.flush()
+            partial.replace(path)
+        finally:
+            partial.unlink(missing_ok=True)
+    print("ready", path.parent.name, path.name, flush=True)
+
+
 def fetch_upscale(directory):
     directory.mkdir(parents=True, exist_ok=True)
     for name, checksum in UPSCALE_CHECKSUMS.items():
-        path = directory / name
-        if path.is_file() and digest(path) == checksum:
-            continue
-        with urllib.request.urlopen(UPSCALE_RELEASE + name, timeout=30) as response:
-            weights = response.read()
-        if hashlib.sha256(weights).hexdigest() != checksum:
-            raise RuntimeError("超分模型校验失败：" + name)
-        with tempfile.NamedTemporaryFile(dir=directory, suffix=".part", delete=False) as output:
-            partial = Path(output.name)
-            output.write(weights)
-        partial.replace(path)
-        print("ready upscale", name, flush=True)
+        fetch_checked(directory / name, UPSCALE_RELEASE + name, checksum)
 
 
 def digest(path):
@@ -81,10 +93,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--models-dir", type=Path, default=ROOT / "models")
     parser.add_argument("--with-u2net", action="store_true", help="Optional isolated U²-Netp background-removal backend")
-    parser.add_argument("--upscale-only", action="store_true", help="Download only the 2× and 4× FSRCNN models")
+    only = parser.add_mutually_exclusive_group()
+    only.add_argument("--upscale-only", action="store_true", help="Download only the 2× and 4× FSRCNN models")
+    only.add_argument("--character-selection-only", action="store_true", help="Install the CPU character selection model and runtime into the Web environment")
     args = parser.parse_args()
     if args.upscale_only:
         fetch_upscale(args.models_dir / "upscale")
+        return
+    if args.character_selection_only:
+        directory = args.models_dir / "character-selection"
+        directory.mkdir(parents=True, exist_ok=True)
+        fetch_checked(directory / CHARACTER_SELECTION_MODEL, CHARACTER_SELECTION_URL + CHARACTER_SELECTION_MODEL,
+                      CHARACTER_SELECTION_CHECKSUM)
+        subprocess.run([sys.executable, "-m", "pip", "install", "ai-edge-litert==2.4.1"], check=True)
         return
     files, manifest = [], {}
     for model, repo in REPOSITORIES.items():

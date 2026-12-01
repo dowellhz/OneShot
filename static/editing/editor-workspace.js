@@ -63,7 +63,13 @@ function ewDrawEditor() {
         c.beginPath();c.arc(im.naturalWidth*(x+100)/200,im.naturalHeight*(y+100)/200,8/scale,0,2*Math.PI);
         c.fillStyle="#f3e6c8";c.fill();c.strokeStyle="#19191c";c.lineWidth=2/scale;c.stroke();
       }
-      if(ieUsesSelection(E.mode) && E.mask) { const tint=document.createElement("canvas");tint.width=Math.max(1,Math.round(im.naturalWidth*E.fitScale));tint.height=Math.max(1,Math.round(im.naturalHeight*E.fitScale));const tc=tint.getContext("2d");tc.drawImage(E.mask,0,0,tint.width,tint.height);tc.globalCompositeOperation="source-in";tc.fillStyle="#ef4acb77";tc.fillRect(0,0,tint.width,tint.height);c.drawImage(tint,0,0,im.naturalWidth,im.naturalHeight); }
+      if(ieUsesSelection(E.mode) && E.mask) {
+        const tint=document.createElement("canvas");
+        tint.width=Math.max(1,Math.round(im.naturalWidth*E.fitScale));tint.height=Math.max(1,Math.round(im.naturalHeight*E.fitScale));
+        const tc=tint.getContext("2d");tc.drawImage(E.mask,0,0,tint.width,tint.height);
+        if(E.mode==="character-style") characterSelectionPreview(E,tc,tint.width,tint.height);
+        tc.globalCompositeOperation="source-in";tc.fillStyle="#ef4acb77";tc.fillRect(0,0,tint.width,tint.height);c.drawImage(tint,0,0,im.naturalWidth,im.naturalHeight);
+      }
       const rect=E.drawing?.tool==="rect" ? ieRect(E.drawing.points) : E.mode==="local" ? E.crop : null;
       if(rect) {c.strokeStyle="#ededf0";c.lineWidth=2/scale;c.setLineDash([6/scale,4/scale]);c.strokeRect(rect.x,rect.y,rect.w,rect.h);c.setLineDash([]);}
       const active=E.mode==="layers" ? E.layers.find(x=>x.id===E.activeLayer && x.visible!==false) : null;
@@ -237,7 +243,7 @@ function ewPointer(e,phase) {
   ieDraw();
 }
 function ewPushStroke(E,stroke) {E.strokes.push(stroke);E.redo=[];}
-function ewUndoMask(redo=false) {const E=IMAGE_EDITOR;if(!E || E.busy || E.n.job)return;const from=redo ? E.redo : E.strokes,to=redo ? E.strokes : E.redo;if(from.length)to.push(from.pop());ieRebuildMask();ewScheduleDraft(true);}
+function ewUndoMask(redo=false) {const E=IMAGE_EDITOR;if(!E || E.busy || E.n.job)return;const from=redo ? E.redo : E.strokes,to=redo ? E.strokes : E.redo;if(from.length)to.push(from.pop());ieRebuildMask();ieSync();ewScheduleDraft(true);}
 async function ewExportMask(E) {
   const mask=document.createElement("canvas");mask.width=E.mask.width;mask.height=E.mask.height;const c=mask.getContext("2d");c.fillStyle="black";c.fillRect(0,0,mask.width,mask.height);c.drawImage(E.mask,0,0);
   const blob=await new Promise(resolve=>mask.toBlob(resolve,"image/png"));if(!blob)throw new Error("无法导出选区");return ewUpload(blob,"selection.png");
@@ -261,10 +267,19 @@ async function ewApplyRecipe(recipe) {
   $("#ieProvider").value=recipe.provider || "";$("#ieBackend").value=recipe.backend || "h3";
   for(const [id,key,d]of [["ieStrength","strength",1],["ieFeather","feather",8],["ieDenoise","denoise",.95],["ieSteps","steps",25],["ieSeed","seed",-1]])$("#"+id).value=(recipe[key] ?? d)*(id==="ieStrength" || id==="ieDenoise" ? 100 : 1);
   for(const side of ["left","right","top","bottom"])$("#iePad"+side[0].toUpperCase()+side.slice(1)).value=recipe.padding?.[side] || 0;
-  E.strokes=[];E.redo=[];if(recipe.mask){await ewAsset(E,recipe.mask);E.strokes=[{tool:"mask",ref:recipe.mask,replace:true,luminance:true}];}
+  E.strokes=[];E.redo=[];
+  if(recipe.mask){
+    const stroke={tool:"mask",ref:recipe.mask,replace:true,luminance:true};
+    if(recipe.character_selection) {
+      const {face_ref,skin_ref}=recipe.character_selection;
+      stroke.styleRegions={face_ref,skin_ref};
+    }
+    await ewPreload(E,characterSelectionRefs(stroke));
+    E.strokes=[stroke];
+  }
   if(recipe.camera_view)imageCameraSet(recipe.camera_view,recipe.count);
   if(recipe.relight)relightSet(recipe.relight);
-  if(recipe.character_style) characterStyleSet(E,{kind:recipe.character_style,description:recipe.prompt,reference:recipe.images?.[0]});
+  if(recipe.character_style) characterStyleSet(E,{kind:recipe.character_style,description:recipe.prompt,reference:recipe.images?.[0],selection:recipe.character_selection});
   ieMode(recipe.character_style ? "character-style" : recipe.camera_view ? "camera" : recipe.relight ? "relight_ai" : recipe.mode || "region");ieRebuildMask();ewRefreshControls();ewScheduleDraft(true);ieStatus("已复用原图、选区和生成参数");
 }
 function ewInitEditor(host) {

@@ -17,6 +17,7 @@ from PIL import Image, ImageChops, ImageDraw
 import server
 from oneshot import config
 from oneshot.canvas import routes as canvas_routes
+from oneshot.editing import character_selection
 from oneshot.editing import image_editor as editor
 from oneshot.editing import image_routes
 from oneshot.editing import image_upscale
@@ -85,20 +86,28 @@ class EditAPI(unittest.IsolatedAsyncioTestCase):
         ref = editor.save(self.root, Image.new("RGB", (128, 96), "red"), kind="input")["ref"]
         outfit = {**self.payload(), "character_style": "outfit", "prompt": "", "images": [{"ref": ref}]}
         hair = {**self.payload(), "character_style": "hair", "prompt": "深棕色齐肩卷发"}
+        whole = {"ref":self.source,"mode":"whole","character_style":"outfit",
+                 "prompt":"把小猫的粉色针织衫换成浅蓝色","images":outfit["images"]}
 
         with patch.object(image_routes.generation_requests, "generate_request", side_effect=lambda *_: web.json_response({})) as submit:
-            for payload in (outfit, hair):
+            for payload in (outfit, hair, whole):
                 response = await self.client.post("/api/image-edit/generate", json=payload)
                 self.assertEqual(response.status, 200, await response.text())
 
-        outfit_request, hair_request = [call.args[1] for call in submit.await_args_list]
+        outfit_request, hair_request, whole_request = [call.args[1] for call in submit.await_args_list]
         self.assertEqual(outfit_request["images"][2:], outfit["images"])
         self.assertIn("@图2 的粉色覆盖区", outfit_request["prompt"])
         self.assertIn("采用 @图3 的服装", outfit_request["prompt"])
-        self.assertIn("保持五官、发型、体型、姿势", outfit_request["prompt"])
+        self.assertIn("五官、发型、体型、姿势", outfit_request["prompt"])
         self.assertEqual(len(hair_request["images"]), 2)
-        self.assertIn("保持同一人物的五官", hair_request["prompt"])
+        self.assertIn("保持角色的五官", hair_request["prompt"])
         self.assertIn(hair["prompt"], hair_request["prompt"])
+        self.assertEqual(whole_request["images"][1:], whole["images"])
+        self.assertIn("采用 @图2 的服装", whole_request["prompt"])
+        self.assertIn("保留物种、毛色、花纹", whole_request["prompt"])
+        self.assertIn(whole["prompt"], whole_request["prompt"])
+        self.assertNotIn("粉色覆盖区", whole_request["prompt"])
+        self.assertNotIn("mask", whole_request["_image_edit"]["recipe"])
 
         spec = outfit_request["_image_edit"]
         x0, y0, x1, y1 = spec["bounds"]
@@ -127,6 +136,30 @@ class EditAPI(unittest.IsolatedAsyncioTestCase):
                                                   headers={"X-Test-Role": "user"})
                 self.assertEqual(response.status, 403, await response.text())
             submit.assert_not_called()
+
+    async def test_automatic_character_regions_protect_expanded_and_manually_edited_masks(self):
+        target = Image.new("L", (256, 192))
+        ImageDraw.Draw(target).rectangle((50, 50, 100, 100), fill=255)
+        face = Image.new("L", target.size)
+        skin = Image.new("L", target.size)
+        ImageDraw.Draw(face).rectangle((60, 60, 69, 69), fill=255)
+        ImageDraw.Draw(skin).rectangle((80, 80, 89, 89), fill=255)
+        url = "/api/image-edit/character-selection"
+        with patch.object(character_selection, "detect", return_value={"selection":target,"face_ref":face,"skin_ref":skin}):
+            result = await self.client.post(url, json={"ref":self.source,"kind":"outfit"})
+            self.assertEqual(result.status, 200, await result.text())
+            refs = await result.json()
+        self.assertEqual(editor.load(self.root, refs["selection"]).getchannel("A").tobytes(), target.tobytes())
+        result = await self.client.post(url, json={"ref":self.source,"mask":self.mask,"radius":12})
+        self.assertEqual(result.status, 200, await result.text())
+        expanded = editor.load(self.root, (await result.json())["selection"]).getchannel("A")
+        raw = editor.save(self.root, expanded, kind="input")["ref"]
+        selection = {"face_ref":refs["face_ref"],"skin_ref":refs["skin_ref"],"protect_face":True,"protect_skin":True,"radius":12}
+        request = {**self.payload(),"mask":raw,"character_style":"outfit","character_selection":selection}
+        spec = editor.prepare(self.root, request)["_image_edit"]
+        mask = editor.load(self.root, spec["mask"]).convert("L")
+        self.assertEqual([mask.getpixel(p) for p in ((40,60),(65,65),(85,85),(24,60))], [255,0,0,0])
+        self.assertEqual(spec["recipe"]["character_selection"], selection)
 
     async def test_openraster_download_keeps_editable_layers_and_matching_preview(self):
         top = editor.save(self.root, Image.new("RGBA", (9, 6), (170, 20, 60, 180)))["ref"]

@@ -50,7 +50,7 @@ AI 任务使用平台默认图像服务，也可在编辑器内单独选择已�
 
 - `POST /api/image-edit/transform`：`ref`、可选 `crop: {x,y,w,h}`、`rotate`（90 度的倍数）、`flip_x` / `flip_y`、`brightness` / `contrast` / `saturation`（0–2，默认 1）。
 - `POST /api/image-edit/generate`：`ref`、`mode`（`region` / `whole` / `outpaint`）、`prompt`，可选 `provider`、`strength`（0.01–1）、`feather`（0–128 像素）、`padding`、`seed`、`board`、`label`。局部模式还须提供同尺寸 `mask` 文件引用，白色为编辑区域、黑色为保护区域。
-- 人物造型使用局部模式和 `h3` 编辑引擎，传入 `character_style`（`hair` 或 `outfit`）。可通过 `images: [{ref}]` 提供一张造型参考图。只提供参考图时，`prompt` 可留空。
+- 人物造型使用 `h3` 编辑引擎，传入 `character_style`（`hair` 或 `outfit`）。有选区时提交 `region` 和 `mask`，由遮罩限定重绘范围。由模型定位时提交 `whole`，省略 `mask` 和 `character_selection`。可通过 `images: [{ref}]` 提供一张造型参考图。只提供参考图时，`prompt` 可留空。
 
 生成接口返回现有任务 ID，继续使用 `/api/jobs` 和 `/api/cancel`。合成参数保存在 `data/image-edits/`；本地引擎和 ComfyUI 任务在服务重启后恢复时会重新加载这些参数。第三方正在执行的任务沿用平台既有的恢复限制。中间图片与结果使用平台既有媒体目录。
 
@@ -111,9 +111,13 @@ node --check static/editing/image-editor.js
 
 ### 人物造型
 
-右键图片选择「人物造型」，选「换发型」或「换服装」。输入造型描述，或从当前画布选择一张参考图，也可上传参考图。使用智能选物、画笔或矩形圈出原发型或原服装，以及新造型会覆盖的位置。尽量避开五官和手，可用擦除修正选区。
+右键图片选择「人物造型」，选「换发型」或「换服装」。输入造型描述，或从当前画布选择一张参考图，也可上传参考图。直接生成时，模型根据原图和描述定位修改部位，适用于小猫等非人角色。要锁定其他像素，可用智能选物、画笔或矩形圈出改动位置。尽量避开五官和手，可用擦除修正选区。
 
-生成沿用参考图编辑引擎和局部合成，结果保存为原节点的新版本。可以用滑杆或并排对比原图。「复用参数」会恢复造型描述、选区和当时选定的参考图版本。满意后可把新版本用于后续分镜的人物参考。
+安装人物分割模型后，可点「自动选头发」或「自动选服装」识别画面中的主要人物。设置扩选距离后点「向外扩选」，给长发、新衣领或袖子留空间。随后仍可用画笔和擦除修改选区。自动识别后默认保护脸和五官、手和其他裸露皮肤。需要让衣服盖住前臂或用刘海盖住额头时，可关闭对应保护。预览的粉色区域和实际重绘遮罩都会应用已开启的保护。
+
+在 Web 服务使用的 Python 环境运行 `python scripts/fetch_editor_models.py --character-selection-only`。模型在人像上用 CPU 推理，与 H3 的 GPU 队列独立。自动选区以主要人物为目标，人物较小、遮挡或画风复杂时，可用现有手动工具修正。 [MediaPipe 模型说明](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter)
+
+生成沿用参考图编辑引擎，结果保存为原节点的新版本。可以用滑杆或并排对比原图。「复用参数」会恢复造型描述、当时的选区和参考图版本。满意后可把新版本用于后续分镜的人物参考。
 
 ### 调整像素尺寸
 

@@ -46,7 +46,7 @@ async function ewRestoreDraft(E) {
       E.tool=["brush","rect","erase","smart"].includes(draft.tool) ? draft.tool : "brush";
       characterStyleSet(E,draft.characterStyle || {});
       ieMode(["region","whole","outpaint","local","layers","relight","relight_ai","camera","upscale","character-style"].includes(draft.mode) ? draft.mode : "region");
-      await ewPreload(E,[...E.layers.map(x=>x.ref),...[...E.strokes,...E.redo].filter(x=>x.tool==="mask").map(x=>x.ref)]);
+      await ewPreload(E,[...E.layers.map(x=>x.ref),...[...E.strokes,...E.redo].filter(x=>x.tool==="mask").flatMap(characterSelectionRefs)]);
       ieRebuildMask(); $("#ieDraftState").textContent=OneShotI18n.t("已恢复编辑草稿");
     } else $("#ieDraftState").textContent=OneShotI18n.t("草稿自动保存");
     await ewPreload(E,E.layers.map(l=>l.ref));ewRefreshControls(); relightRefresh(); imageCameraRefresh(); ewRenderLayers();

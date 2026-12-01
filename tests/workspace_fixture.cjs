@@ -149,7 +149,12 @@ w.fetch=async(url,options={})=>{
  }
  else if(pathname==='/api/library'||pathname==='/api/assets')result=[];
  else if(pathname.startsWith('/api/image-edit/drafts/')){if(method==='GET')result=drafts.get(pathname+'|'+u.searchParams.get('ref'))||null;else{const data=JSON.parse(options.body);drafts.set(pathname+'|'+data.ref,data);result={ok:true};}}
- else if(pathname==='/api/image-edit/capabilities')result={segment:true,cutout:true,native:true,decompose:true,upscale:[2,4]};
+ else if(pathname==='/api/image-edit/capabilities')result={segment:true,cutout:true,native:true,decompose:true,upscale:[2,4],character_selection:true};
+ else if(pathname==='/api/image-edit/character-selection'){
+  const payload=JSON.parse(options.body);(w.__styleSelections||=[]).push(payload);
+  result=payload.mask?{selection:'output:h3studio/style-expanded.png'}:{selection:'output:h3studio/style-auto.png',
+   face_ref:'output:h3studio/style-face.png',skin_ref:'output:h3studio/style-skin.png'};
+ }
  else if(pathname==='/api/image-edit/layers'||pathname==='/api/image-edit/transform')result={ref:`output:h3studio/result${++serial}.png`,url:`/media?ref=output:h3studio/result${serial}.png`,w:512,h:384};
  else if(pathname==='/api/image-edit/generate'){
   const recipe=JSON.parse(options.body);recipes.push(recipe);

@@ -10,6 +10,7 @@ from oneshot.canvas import template_routes
 from oneshot.editing import audio_edit_routes
 from oneshot.editing import audio_routes
 from oneshot.editing import audio_stem_routes
+from oneshot.editing import character_selection_routes
 from oneshot.editing import image_routes
 from oneshot.editing import project_timeline, timeline_routes
 from oneshot.editing import transcription_routes
@@ -133,6 +134,7 @@ routes = [
     web.route("POST", "/api/image-edit/upscale", image_routes.image_upscale_route),
     web.route("POST", "/api/image-edit/cutout", image_routes.image_edit_tool),
     web.route("POST", "/api/image-edit/segment", image_routes.image_edit_tool),
+    web.route("POST", "/api/image-edit/character-selection", character_selection_routes.character_selection_route),
     web.route("POST", "/api/image-edit/decompose", image_routes.image_decompose_route),
     web.route("POST", "/api/image-edit/fill-background", image_routes.image_fill_background_route),
     web.route("POST", "/api/assets/export", media_routes.export_assets),

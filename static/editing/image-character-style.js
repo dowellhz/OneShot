@@ -7,6 +7,7 @@ function characterStyleHTML() {
   return OneShotI18n.html`<div class="ie-section" data-section="character-style">
     <label class="ie-label" for="ieStyleKind">造型类型</label>
     <select id="ieStyleKind"><option value="hair">换发型</option><option value="outfit">换服装</option></select>
+    ${characterSelectionHTML()}
     <label class="ie-label" for="ieStyleDescription">造型描述</label>
     <textarea id="ieStyleDescription" maxlength="8000" aria-describedby="ieStyleHint"></textarea>
     <label class="ie-label" for="ieStyleReference">参考图（可选）</label>
@@ -21,6 +22,7 @@ function characterStyleHTML() {
 function characterStyleRefresh(E) {
   const tr = OneShotI18n.t;
   const hair = $("#ieStyleKind").value === "hair";
+  $("#ieStyleSelect").textContent = tr(hair ? "自动选头发" : "自动选服装");
   $("#ieStyleDescription").placeholder = tr(hair ? "例如：齐肩微卷，深棕色，露出眉毛" : "例如：深蓝色短夹克，银色拉链，收紧袖口");
   $("#ieStyleHint").textContent = tr(hair ? "请圈出头发和新发型会覆盖的区域。尽量避开五官。" : "请圈出衣服和新衣服会覆盖的区域。尽量避开脸和手。");
   const select = $("#ieStyleReference");
@@ -48,19 +50,21 @@ function characterStyleRefresh(E) {
   else preview.removeAttribute("src");
 }
 
-function characterStyleSet(E, {kind, description, reference} = {}) {
+function characterStyleSet(E, {kind, description, reference, selection} = {}) {
   $("#ieStyleKind").value = Object.hasOwn(characterStyleLabels, kind) ? kind : "hair";
   $("#ieStyleDescription").value = description || "";
+  characterSelectionSet(selection);
   E.styleReference = reference?.ref && reference.ref !== E.ref ?
     {ref:reference.ref,name:reference.name || "",...(reference.version ? {version:reference.version} : {})} : null;
   if (E.mode === "character-style") characterStyleRefresh(E);
 }
 
 function characterStyleDraft(E) {
-  return {kind:$("#ieStyleKind").value,description:$("#ieStyleDescription").value,reference:E.styleReference};
+  return {kind:$("#ieStyleKind").value,description:$("#ieStyleDescription").value,reference:E.styleReference,selection:characterSelectionSettings()};
 }
 
 function initCharacterStyle() {
+  initCharacterSelection();
   const reference = $("#ieStyleReference"), file = $("#ieStyleFile");
   $("#ieStyleKind").onchange = () => characterStyleRefresh(IMAGE_EDITOR);
   reference.onfocus = () => { if (IMAGE_EDITOR) characterStyleRefresh(IMAGE_EDITOR); };
