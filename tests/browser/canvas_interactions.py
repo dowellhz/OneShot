@@ -94,11 +94,11 @@ def wait(check, expected):
 def browser_test(site, driver_url, chrome):
     session = None
 
-    def driver(route, body=None, method=None):
+    def driver(route, body=None, method=None, timeout=15):
         data = None if body is None else json.dumps(body).encode()
         request = Request(driver_url + route, data=data, method=method, headers={"Content-Type": "application/json"})
         try:
-            with urlopen(request, timeout=15) as response:
+            with urlopen(request, timeout=timeout) as response:
                 return json.load(response)["value"]
         except HTTPError as error:
             details = json.load(error).get("value", {})
@@ -130,10 +130,11 @@ def browser_test(site, driver_url, chrome):
         }})
 
     try:
+        # Creating the session launches Chrome, which can take longer than a command on a cold runner.
         session = driver("/session", {"capabilities": {"alwaysMatch": {
             "browserName": "chrome", "goog:chromeOptions": {"binary": chrome,
                 "args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage"]}
-        }}})["sessionId"]
+        }}}, timeout=60)["sessionId"]
         command("/window/rect", {"width": 1260, "height": 850})
         command("/url", {"url": site + "/?board=browser-test"})
         wait_js("the fixture canvas and its frame card", """return typeof B!=='undefined' && B?.nodes?.length &&
