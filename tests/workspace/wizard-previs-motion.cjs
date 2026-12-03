@@ -2,20 +2,26 @@
 
 module.exports=async function wizardPrevisMotion({assert,equal,evaluate,englishSmoke}) {
   const result=await evaluate(`(async()=>{
-    const saved={wiz:B.wiz,W,caps:CAPS_LIST.previs}, before=snap();
+    const saved={wiz:B.wiz,W,caps:CAPS_LIST,mockCaps:window.__capabilities}, before=snap();
     const start=window.__previsRequests?.length??0;
+    const setPrevisServices=async services=>{
+      await capabilityRequest;
+      // The workspace refreshes capabilities while waiting for render jobs.
+      window.__capabilities={...CAPS_LIST,previs:services};
+      await loadCaps();
+    };
     try {
       const model={id:"test-motion",durations:[4,5,8],qualities:{std:"480p"}};
       const scene=pvInitialScene();
       scene.camera.push({...scene.camera[0],t:24,x:2,ease:"cut"});
       const source=addNode("video",0,0,{previs:scene},{name:"Whitebox"});
       W=B.wiz={step:4,idea:"Preview test",previs_enabled:true,previs_node:source.id,style:"写实电影",aspect:"1:1",quality:"std"};
-      CAPS_LIST.previs=[];
+      await setPrevisServices([]);
       W.previs_motion={enabled:true};
       let unavailable;
       try { wizardPrevisPlan(W); } catch (error) { unavailable=error.message; }
       const noRequest=(window.__previsRequests?.length??0)===start;
-      CAPS_LIST.previs=[{id:"test-ark",name:"Ark fixture",model:model.id,models:[model]}];
+      await setPrevisServices([{id:"test-ark",name:"Ark fixture",model:model.id,models:[model]}]);
       const plan=wizardPrevisPlan(W);
       const script=addNode("script",0,50,{aspect:"1:1",wizard_media:{previs:plan},shots:[
         {id:"testshot1",duration:4,action:[],dialogue:[]},{id:"testshot2",duration:8,action:[],dialogue:[]}],made:[]});
@@ -32,6 +38,7 @@ module.exports=async function wizardPrevisMotion({assert,equal,evaluate,englishS
       const missingGuide=videoReq(pairs[0].vid,"Follow",{silent:true})===null;
       const disabled=await prepareWizardPrevisMotion(script,pairs,{active:()=>false});
       const prepared=await prepareWizardPrevisMotion(script,pairs);
+      await loadCaps();
       const rendered=window.__previsRequests.slice(start);
       const requests=pairs.map(({vid})=>videoReq(vid,"Follow",{silent:true}));
       const exactModels=pairs.map(({vid})=>[vid.data.provider,vid.data.selected_model]);
@@ -47,14 +54,14 @@ module.exports=async function wizardPrevisMotion({assert,equal,evaluate,englishS
       const label=wizardMotionControls(script);
       wizardUpdateMotionSettings(script,{enabled:false});
       const previous=[pairs[0].vid.data.provider,pairs[0].vid.data.selected_model,!previsInput(pairs[0].vid),storyboardVersionReady(pairs[0].vid)];
-      CAPS_LIST.previs=[];
+      await setPrevisServices([]);
       wizardUpdateMotionSettings(script,{enabled:true});
       const offline=await prepareWizardPrevisMotion(script,[pairs[0]],{prepareOnly:true});
       const offlineProof=[offline,!!previsInput(pairs[0].vid),videoReq(pairs[0].vid,"Follow",{silent:true})===null];
       return {unavailable,noRequest,disabled,prepared,rendered:rendered.map(x=>[x.span,x.output_ticks,x.wizard_script===script.id]),
         exactModels,guides,routed,reused,noRerender,frozen,missingGuide,oldNotReady,previous,label,offlineProof};
     } finally {
-      W=saved.W;B.wiz=saved.wiz;CAPS_LIST.previs=saved.caps;restore(before);
+      W=saved.W;B.wiz=saved.wiz;window.__capabilities=saved.mockCaps;CAPS_LIST=saved.caps;restore(before);
     }
   })()`);
   assert(result.unavailable.includes("HTTPS") && result.noRequest,"unconfigured motion does not submit a render or generation");
