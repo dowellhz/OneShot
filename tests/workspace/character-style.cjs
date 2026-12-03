@@ -64,8 +64,12 @@ module.exports = async function characterStyle(workspace) {
  assert.equal(evaluate(`$('#ieStyleDescription').value`),'齐肩卷发');
  await ready(`!$('#ieStyleSelect').disabled`, 'automatic selection is available');
  assert.equal(evaluate(`$('#ieStyleSelect').textContent`), englishSmoke ? 'Select hair automatically' : '自动选头发');
+ assert.equal(evaluate(`$('#ieStyleSelectionHint').hidden`),false);
+ evaluate(`IMAGE_EDITOR.samPoints=[{x:40,y:30,label:1},{x:90,y:60,label:0}]`);
  await evaluate(`$('#ieStyleSelect').onclick()`);
  assert.equal(w.__styleSelections[0].kind,'hair');
+ assert.deepEqual(w.__styleSelections[0].points,[{x:40,y:30}], 'only positive clicks choose the character');
+ assert.equal(evaluate(`IMAGE_EDITOR.samPoints.length`),0);
  assert.equal(evaluate(`$('#ieProtectFace').disabled`),false);
  evaluate(`$('#ieStyleRadius').value=28;$('#ieProtectFace').click()`);
  await evaluate(`$('#ieStyleExpand').onclick()`);

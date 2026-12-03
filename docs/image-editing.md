@@ -115,7 +115,7 @@ node --check static/editing/image-editor.js
 
 安装人物分割模型后，可点「自动选头发」或「自动选服装」识别画面中的主要人物。设置扩选距离后点「向外扩选」，给长发、新衣领或袖子留空间。随后仍可用画笔和擦除修改选区。自动识别后默认保护脸和五官、手和其他裸露皮肤。需要让衣服盖住前臂或用刘海盖住额头时，可关闭对应保护。预览的粉色区域和实际重绘遮罩都会应用已开启的保护。
 
-在 Web 服务使用的 Python 环境运行 `python scripts/fetch_editor_models.py --character-selection-only`。模型在人像上用 CPU 推理，与 H3 的 GPU 队列独立。自动选区以主要人物为目标，人物较小、遮挡或画风复杂时，可用现有手动工具修正。 [MediaPipe 模型说明](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter)
+在 Web 服务使用的 Python 环境运行 `python scripts/fetch_editor_models.py --character-selection-only`。脚本下载并校验模型，再按 `requirements-character-selection.txt` 安装运行库。模型在人像上用 CPU 推理，与 H3 的 GPU 队列独立。默认选中画面里最大的人物；有多个角色时，先用智能选物点击要修改的角色，再点自动选区。宽幅或竖幅图片按原比例识别，选区边缘按原图分辨率平滑。人物较小、遮挡或画风复杂时，可用现有手动工具修正。相同图片和设置重复识别或扩选时复用已生成的遮罩。 [MediaPipe 模型说明](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter)
 
 生成沿用参考图编辑引擎，结果保存为原节点的新版本。可以用滑杆或并排对比原图。「复用参数」会恢复造型描述、当时的选区和参考图版本。满意后可把新版本用于后续分镜的人物参考。
 

@@ -1,165 +1,34 @@
 import asyncio
 import io
 import json
-import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
 import aiohttp
 from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestServer
 from PIL import Image, ImageChops, ImageDraw
 
 import server
 from oneshot import config
-from oneshot.canvas import routes as canvas_routes
-from oneshot.editing import character_selection
 from oneshot.editing import image_editor as editor
 from oneshot.editing import image_routes
 from oneshot.editing import image_upscale
 from oneshot.generation import graphs
-from oneshot.generation import jobs as generation_jobs
 from oneshot.generation import local as local_generation
-from oneshot.memory import legacy_routes
 from oneshot.web import media as media_routes
 
+from image_edit_fixture import ImageEditFixture
 
-class EditAPI(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.patchers = [patch.object(server.db, "DB_PATH", self.root / "memory.db"), patch.object(server.db, "_conn", None), patch.object(legacy_routes, "LIBRARY", self.root / "library.json"), patch.object(config, "COMFY_DIR", self.root), patch.object(generation_jobs, "EDIT_JOBS", self.root / "jobs"),
-                         patch.object(config, "DATA_DIR", self.root / "data"), patch.object(canvas_routes, "BOARDS", self.root / "boards"),
-                         patch.object(server.db, "task_start"), patch.object(server.db, "task_update"), patch.object(generation_jobs, "record")]
-        for p in self.patchers:
-            p.start()
-        server.JOBS.clear()
-        self.source = editor.save(self.root, Image.new("RGBA", (256, 192), (80, 120, 140, 255)), kind="input")["ref"]
-        mask = Image.new("L", (256, 192))
-        ImageDraw.Draw(mask).rectangle((50, 50, 100, 100), fill=255)
-        self.mask = editor.save(self.root, mask, kind="input")["ref"]
 
-        @web.middleware
-        async def user(req, handler):
-            req["user"] = {"id": int(req.headers.get("X-Test-Uid", "7")),
-                           "role": req.headers.get("X-Test-Role", "admin")}
-            return await handler(req)
-
-        app = web.Application(middlewares=[user, server.media_input_guard])
-        self.http = aiohttp.ClientSession()
-        app["creative_memory"] = server.creative_memory.Store(server)
-        app["http"] = self.http
-        app["llm"] = SimpleNamespace(running=lambda: False, available=lambda: False)
-        app.add_routes(server.routes)
-        self.client = TestClient(TestServer(app))
-        await self.client.start_server()
-
-    async def asyncTearDown(self):
-        for task in asyncio.all_tasks():
-            if task.get_coro().__name__ == "follow_engine":
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
-        await self.client.close()
-        await self.http.close()
-        server.db.conn().close()
-        for p in reversed(self.patchers):
-            p.stop()
-        server.JOBS.clear()
-        self.tmp.cleanup()
-
-    def payload(self):
-        return {"ref": self.source, "mask": self.mask, "mode": "region", "prompt": "改为绿色", "feather": 0}
-
+class EditAPI(ImageEditFixture):
     async def test_transform_and_validation_http(self):
         r = await self.client.post("/api/image-edit/transform", json={"ref": self.source, "rotate": 90})
         self.assertEqual(r.status, 200)
         self.assertEqual((await r.json())["w"], 192)
-
-    async def test_character_styling_submits_reference_after_mask_guide_and_preserves_source(self):
-        ref = editor.save(self.root, Image.new("RGB", (128, 96), "red"), kind="input")["ref"]
-        outfit = {**self.payload(), "character_style": "outfit", "prompt": "", "images": [{"ref": ref}]}
-        hair = {**self.payload(), "character_style": "hair", "prompt": "深棕色齐肩卷发"}
-        whole = {"ref":self.source,"mode":"whole","character_style":"outfit",
-                 "prompt":"把小猫的粉色针织衫换成浅蓝色","images":outfit["images"]}
-
-        with patch.object(image_routes.generation_requests, "generate_request", side_effect=lambda *_: web.json_response({})) as submit:
-            for payload in (outfit, hair, whole):
-                response = await self.client.post("/api/image-edit/generate", json=payload)
-                self.assertEqual(response.status, 200, await response.text())
-
-        outfit_request, hair_request, whole_request = [call.args[1] for call in submit.await_args_list]
-        self.assertEqual(outfit_request["images"][2:], outfit["images"])
-        self.assertIn("@图2 的粉色覆盖区", outfit_request["prompt"])
-        self.assertIn("采用 @图3 的服装", outfit_request["prompt"])
-        self.assertIn("五官、发型、体型、姿势", outfit_request["prompt"])
-        self.assertEqual(len(hair_request["images"]), 2)
-        self.assertIn("保持角色的五官", hair_request["prompt"])
-        self.assertIn(hair["prompt"], hair_request["prompt"])
-        self.assertEqual(whole_request["images"][1:], whole["images"])
-        self.assertIn("采用 @图2 的服装", whole_request["prompt"])
-        self.assertIn("保留物种、毛色、花纹", whole_request["prompt"])
-        self.assertIn(whole["prompt"], whole_request["prompt"])
-        self.assertNotIn("粉色覆盖区", whole_request["prompt"])
-        self.assertNotIn("mask", whole_request["_image_edit"]["recipe"])
-
-        spec = outfit_request["_image_edit"]
-        x0, y0, x1, y1 = spec["bounds"]
-        candidate = editor.save(self.root, Image.new("RGB", (x1 - x0, y1 - y0), "green"))
-        output = editor.composite(self.root, spec, [candidate])[0]
-        image = editor.load(self.root, output["ref"])
-        self.assertEqual(image.getpixel((15, 15)), editor.load(self.root, self.source).getpixel((15, 15)))
-        self.assertEqual(image.getpixel((75, 75)), (0, 128, 0, 255))
-        recipe = output["extra"]["edit"]["recipe"]
-        self.assertEqual(recipe["character_style"], "outfit")
-        self.assertEqual(recipe["images"], outfit["images"])
-        self.assertEqual(editor.prepare(self.root, recipe)["prompt"], outfit_request["prompt"])
-
-    async def test_character_styling_rejects_invalid_requests_and_unauthorized_references(self):
-        ref = editor.save(self.root, Image.new("RGB", (128, 96), "red"), kind="input")["ref"]
-        style = {**self.payload(), "character_style": "outfit"}
-        with patch.object(image_routes.generation_requests, "generate_request") as submit:
-            for fields in ({"character_style": []}, {"mode": "whole"}, {"backend": "native"},
-                           {"prompt": ""}, {"images": [{"ref": ref}, {"ref": ref}]},
-                           {"images": [{"ref": self.source}]}):
-                with self.subTest(fields=fields):
-                    response = await self.client.post("/api/image-edit/generate", json={**style, **fields})
-                    self.assertEqual(response.status, 400, await response.text())
-            with patch.object(media_routes, "can_read_media", side_effect=lambda user, media_ref: media_ref != ref):
-                response = await self.client.post("/api/image-edit/generate", json={**style, "images": [{"ref": ref}]},
-                                                  headers={"X-Test-Role": "user"})
-                self.assertEqual(response.status, 403, await response.text())
-            submit.assert_not_called()
-
-    async def test_automatic_character_regions_protect_expanded_and_manually_edited_masks(self):
-        target = Image.new("L", (256, 192))
-        ImageDraw.Draw(target).rectangle((50, 50, 100, 100), fill=255)
-        face = Image.new("L", target.size)
-        skin = Image.new("L", target.size)
-        ImageDraw.Draw(face).rectangle((60, 60, 69, 69), fill=255)
-        ImageDraw.Draw(skin).rectangle((80, 80, 89, 89), fill=255)
-        url = "/api/image-edit/character-selection"
-        with patch.object(character_selection, "detect", return_value={"selection":target,"face_ref":face,"skin_ref":skin}):
-            result = await self.client.post(url, json={"ref":self.source,"kind":"outfit"})
-            self.assertEqual(result.status, 200, await result.text())
-            refs = await result.json()
-        self.assertEqual(editor.load(self.root, refs["selection"]).getchannel("A").tobytes(), target.tobytes())
-        result = await self.client.post(url, json={"ref":self.source,"mask":self.mask,"radius":12})
-        self.assertEqual(result.status, 200, await result.text())
-        expanded = editor.load(self.root, (await result.json())["selection"]).getchannel("A")
-        raw = editor.save(self.root, expanded, kind="input")["ref"]
-        selection = {"face_ref":refs["face_ref"],"skin_ref":refs["skin_ref"],"protect_face":True,"protect_skin":True,"radius":12}
-        request = {**self.payload(),"mask":raw,"character_style":"outfit","character_selection":selection}
-        spec = editor.prepare(self.root, request)["_image_edit"]
-        mask = editor.load(self.root, spec["mask"]).convert("L")
-        self.assertEqual([mask.getpixel(p) for p in ((40,60),(65,65),(85,85),(24,60))], [255,0,0,0])
-        self.assertEqual(spec["recipe"]["character_selection"], selection)
 
     async def test_openraster_download_keeps_editable_layers_and_matching_preview(self):
         top = editor.save(self.root, Image.new("RGBA", (9, 6), (170, 20, 60, 180)))["ref"]

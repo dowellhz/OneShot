@@ -350,20 +350,8 @@ def prepare(root: Path, p: dict) -> dict:
     if backend not in ("h3", "native"):
         raise ValueError("未知重绘引擎")
     references = validate_edit_references(p.get("images", []), backend)
-    style = character_style.validate(p["character_style"], mode, backend) if "character_style" in p else None
-    edit_prompt = prompt
-    if style:
-        if camera is not None or light is not None:
-            raise ValueError("请分别提交人物造型、换机位或布光")
-        if mode == "whole" and ("mask" in p or "character_selection" in p):
-            raise ValueError("使用选区或保护遮罩时，请提交局部重绘")
-        if not isinstance(p.get("prompt", ""), str) or not (prompt or references):
-            raise ValueError("请输入造型描述或添加参考图")
-        if len(references) > 1:
-            raise ValueError("人物造型最多使用一张参考图")
-        if references and references[0]["ref"] == p.get("ref"):
-            raise ValueError("请选择另一张图片作为造型参考")
-        edit_prompt = character_style.generation_prompt(style, prompt, bool(references))
+    style, edit_prompt = character_style.prepare(p, mode, backend, prompt, references,
+                                                 camera is not None or light is not None)
     for image in references:
         load(root, image["ref"])
     use_region_guide = mode == "region" and backend != "native"
@@ -389,8 +377,7 @@ def prepare(root: Path, p: dict) -> dict:
         if not mask.getbbox():
             raise ValueError("请先用画笔或矩形选择要修改的区域")
         if style and "character_selection" in p:
-            protection_mask = lambda ref: load(root, ref)
-            mask, protection = character_selection.protect(mask, p["character_selection"], protection_mask)
+            mask, protection = character_selection.protect(mask, p["character_selection"], lambda ref: load(root, ref))
     elif mode == "outpaint":
         padding = p.get("padding") or {}
         if not isinstance(padding, dict):
@@ -434,7 +421,7 @@ def prepare(root: Path, p: dict) -> dict:
         if prompt:
             instruction += " Additional lighting request: "
     elif style:
-        instruction = "@图1 是待编辑原图。请根据造型要求定位改动部位，保持原构图、背景、光线和画风。输出完整画面。造型要求："
+        instruction = character_style.WHOLE_IMAGE_INSTRUCTION
     else:
         instruction = "根据要求编辑 @图1，保持未要求修改的内容和构图一致。要求："
     images.extend(references)

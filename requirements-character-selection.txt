@@ -1,0 +1,3 @@
+# Optional CPU runtime for automatic character selection in the image editor.
+# Install into the Web environment: python scripts/fetch_editor_models.py --character-selection-only
+ai-edge-litert==2.4.1

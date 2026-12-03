@@ -2,6 +2,7 @@
 
 function characterSelectionHTML() {
   return OneShotI18n.html`<button type="button" class="ie-style-select" id="ieStyleSelect" disabled>自动选头发</button>
+    <p class="ie-note" id="ieStyleSelectionHint">画面有多个角色时，先用智能选物点击要修改的角色</p>
     <p class="ie-note" id="ieStyleSelectionUnavailable" hidden>人物自动选区模型尚未安装，可继续手动选区</p>
     <label class="ie-label" for="ieStyleRadius">扩选距离 <output id="ieStyleRadiusValue">16 px</output></label>
     <input id="ieStyleRadius" type="range" min="1" max="64" value="16">
@@ -41,6 +42,7 @@ function characterSelectionControls(E, blocked) {
   const auto = $("#ieStyleSelect"), regions = characterSelectionRegions(E);
   auto.disabled = blocked || !E.capabilities.character_selection;
   $("#ieStyleSelectionUnavailable").hidden = E.capabilities.character_selection !== false;
+  $("#ieStyleSelectionHint").hidden = !E.capabilities.character_selection;
   $("#ieStyleRadius").disabled = blocked;
   $("#ieStyleExpand").disabled = blocked || !E.strokes.length;
   $("#ieProtectFace").disabled = blocked || !regions?.face_ref;
@@ -69,7 +71,10 @@ async function characterSelectionApply(expand) {
   ieSync();
   ieStatus(expand ? "正在扩展选区…" : "正在识别人物造型区域…");
   try {
-    const payload = expand ? {ref:source,mask:(await ewExportMask(E)).ref,radius} : {ref:await ewFlatten(E),kind};
+    // Positive smart-selection clicks choose which character to style when several are visible.
+    const points = E.samPoints.filter(point => point.label).map(({x, y}) => ({x, y}));
+    const payload = expand ? {ref:source,mask:(await ewExportMask(E)).ref,radius} :
+      {ref:await ewFlatten(E),kind,...(points.length ? {points} : {})};
     if (!current()) return;
     const {selection, face_ref, skin_ref} = await api("/api/image-edit/character-selection", payload);
     const stroke = {tool:"mask",ref:selection,replace:true};
@@ -80,7 +85,8 @@ async function characterSelectionApply(expand) {
     E.samPoints = [];
     ieRebuildMask();
     ewScheduleDraft(true);
-    ieStatus(expand ? "已扩展选区，可继续用画笔修整" : "已生成初始选区，可扩选或用画笔修整");
+    ieStatus(expand ? "已扩展选区，可继续用画笔修整" :
+      points.length ? "已按点击的角色生成初始选区，可扩选或用画笔修整" : "已生成初始选区，可扩选或用画笔修整");
   } catch (error) {
     if (current()) ieStatus(error.message, true);
   } finally {

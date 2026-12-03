@@ -1,6 +1,8 @@
 """Prompts for editing a character's appearance with optional masking."""
 
 LABELS = {"hair": "换发型", "outfit": "换服装"}
+# Used without a selection, when the model locates the hair or outfit from the description.
+WHOLE_IMAGE_INSTRUCTION = "@图1 是待编辑原图。请根据造型要求定位改动部位，保持原构图、背景、光线和画风。输出完整画面。造型要求："
 
 
 def validate(value: object, mode: str, backend: str) -> str:
@@ -25,3 +27,26 @@ def generation_prompt(kind: str, description: str, has_reference: bool) -> str:
     if description:
         parts.append("造型要求（优先于参考细节）：" + description)
     return "".join(parts)
+
+
+def prepare(p: dict, mode: str, backend: str, prompt: str, references: list[dict],
+            other_edit: bool) -> tuple[str | None, str]:
+    """Validate the styling fields of an image edit request.
+
+    Returns the style kind (``None`` for other edits) and the edit prompt passed
+    to the model. ``other_edit`` is true when a camera or lighting change is requested.
+    """
+    if "character_style" not in p:
+        return None, prompt
+    style = validate(p["character_style"], mode, backend)
+    if other_edit:
+        raise ValueError("请分别提交人物造型、换机位或布光")
+    if mode == "whole" and ("mask" in p or "character_selection" in p):
+        raise ValueError("使用选区或保护遮罩时，请提交局部重绘")
+    if not isinstance(p.get("prompt", ""), str) or not (prompt or references):
+        raise ValueError("请输入造型描述或添加参考图")
+    if len(references) > 1:
+        raise ValueError("人物造型最多使用一张参考图")
+    if references and references[0]["ref"] == p.get("ref"):
+        raise ValueError("请选择另一张图片作为造型参考")
+    return style, generation_prompt(style, prompt, bool(references))

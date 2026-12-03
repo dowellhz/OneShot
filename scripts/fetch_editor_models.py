@@ -105,7 +105,9 @@ def main():
         directory.mkdir(parents=True, exist_ok=True)
         fetch_checked(directory / CHARACTER_SELECTION_MODEL, CHARACTER_SELECTION_URL + CHARACTER_SELECTION_MODEL,
                       CHARACTER_SELECTION_CHECKSUM)
-        subprocess.run([sys.executable, "-m", "pip", "install", "ai-edge-litert==2.4.1"], check=True)
+        requirements = ROOT / "requirements-character-selection.txt"
+        print("installing runtime from", requirements.name, "into", sys.executable, flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(requirements)], check=True)
         return
     files, manifest = [], {}
     for model, repo in REPOSITORIES.items():

@@ -126,4 +126,10 @@ Object.assign(window.OneShotEnglish ||= Object.create(null), {
   "正在识别人物造型区域…": "Detecting the character styling area…",
   "已扩展选区，可继续用画笔修整": "Selection expanded. Refine it with the brush.",
   "已生成初始选区，可扩选或用画笔修整": "Selection ready. Expand it or refine it with the brush.",
+  "已按点击的角色生成初始选区，可扩选或用画笔修整": "Selection ready for the character you clicked. Expand it or refine it with the brush.",
+  "画面有多个角色时，先用智能选物点击要修改的角色": "If there are several characters, click the one to edit with Smart selection first",
+  "点击位置未识别到人物，请点在角色身上，或清空选区后自动识别": "No character was found where you clicked. Click on the character, or clear the selection and detect automatically.",
+  "选物点击超出图片范围": "The click is outside the image",
+  "请提供 0–32 个人物点击": "Use up to 32 character clicks",
+  "人物点击格式不正确": "Invalid character click",
 });
