@@ -60,7 +60,7 @@ function stepScript() {
   return OneShotI18n.html`<div class="wz2">
     <div class="row"><input id="wzTitle" class="title" value="${esc(d.title)}" placeholder="片名"><span class="dim">${OneShotI18n.t("{count} 个镜头 · 约 {seconds} 秒",{count:d.shots.length,seconds:total})}</span>
       <span class="grow"></span><button class="ghost" data-go="script">不满意，重新写</button></div>
-    ${screenplayApprovedMarkup(d.approved_screenplay)}${screenplayAuditMarkup(d.screenplay_audit)}
+    ${wizardDurationNote(s)}${screenplayApprovedMarkup(d.approved_screenplay)}${screenplayAuditMarkup(d.screenplay_audit)}
     ${d.screenplay_source&&canvasCanEdit()?OneShotI18n.html`<button class="ghost" data-screenplay-reopen>返回剧本工作台</button>`:""}
     <label class="sty">画面风格<input id="wzStyle" value="${esc(d.style)}"></label>
     <div class="shots">${d.shots.map((x, i) => OneShotI18n.html`<div class="sh" data-i="${i}">
@@ -221,7 +221,7 @@ function stepFilm() {
   return OneShotI18n.html`<div class="wz6">${f ? (f.job ? OneShotI18n.html`<div class="wait"><div class="spin"></div>正在合成成片… ${jobText(f)}</div>` : v ? OneShotI18n.html`<div class="wz-final-player">${wizardVideoPlayer(f,v,"final")}</div>
       <div class="row"><a class="go" href="${v.url}" download="${esc((wizScript()?.data.title || OneShotI18n.t("成片")).replace(/[\\/:*?"<>|]/g, ""))}.mp4">下载成片</a>${v.cover_url ? OneShotI18n.html`<a class="ghost" href="${v.cover_url}" download>下载封面</a>` : ""}
         <button class="ghost" data-go="edit">继续剪辑</button>${!missing.length ? OneShotI18n.html`<button class="ghost" data-go="current-cut">用当前镜头剪辑</button>` : ""}
-        <button class="ghost" data-go="canvas">去画布精修</button></div>` : OneShotI18n.html`<div class="wait">上次合成没有成功。<button class="go" data-go="edit">重新打开剪辑台</button></div>`)
+        <button class="ghost" data-go="canvas">去画布精修</button></div>${wizardDurationNote(script)}` : OneShotI18n.html`<div class="wait">上次合成没有成功。<button class="go" data-go="edit">重新打开剪辑台</button></div>`)
     : missing.length ? OneShotI18n.html`<p class="tip" role="status">${OneShotI18n.t("镜头 {numbers} 还缺少视频。补齐后可导出完整成片。",{numbers:wizardShotNumbers(missing)})}</p>`
     : OneShotI18n.html`<p class="tip">台词会自动作为字幕带入。可在剪辑台检查原声并补配音，再导出成片。</p>
        <div class="row"><button class="go" data-go="edit">打开剪辑台</button><button class="ghost" data-go="quick">导出成片</button></div>`}

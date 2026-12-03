@@ -18,6 +18,8 @@ LLAMA = Path(os.environ.get("H3_LLAMA_SERVER", str(HOME / "llama.cpp/build/bin/l
 MODEL = Path(os.environ.get("H3_LLM_MODEL", "/d2/Lego/llm/qwen3.5-9b/Qwen3.5-9B-Q6_K.gguf"))
 MMPROJ = Path(os.environ.get("H3_LLM_MMPROJ", "/d2/Lego/llm/qwen3.5-9b/mmproj-F16.gguf"))
 PORT = int(os.environ.get("H3_LLM_PORT", "8192"))
+# Context window of the local llama-server, in tokens; requests to it must fit inside.
+CONTEXT_TOKENS = 32768
 IDLE_S = 300
 SETTINGS = DATA_DIR / "settings.json"
 
@@ -119,7 +121,7 @@ class LLM:
                 await asyncio.sleep(1.5)
             except Exception:
                 pass
-        args = [str(LLAMA), "-m", str(MODEL), "--host", "127.0.0.1", "--port", str(PORT), "-c", "32768", "-np", "1",
+        args = [str(LLAMA), "-m", str(MODEL), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(CONTEXT_TOKENS), "-np", "1",
                 "--jinja", "-fa", "on", "-ngl", "99" if gpu else "0"]
         if MMPROJ.is_file():
             args += ["--mmproj", str(MMPROJ)]

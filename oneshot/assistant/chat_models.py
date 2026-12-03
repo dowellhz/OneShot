@@ -10,6 +10,8 @@ import time
 import aiohttp
 
 from oneshot.assistant.chat_state import ToolError, dumps
+from oneshot.assistant.local_context import fit_tools
+from oneshot.assistant.model_failures import failure_reason
 from oneshot.assistant.chat_tools import TOOLS, scoped_tools
 from oneshot.generation import rewriter
 from oneshot.providers import catalog as providers
@@ -108,6 +110,13 @@ class ModelCalls:
                     async with llm.lock:
                         await llm.start()
                         body.update(max_tokens=1800, chat_template_kwargs={"enable_thinking": False})
+                        if body.get("tools"):
+                            body["tools"] = fit_tools(messages, body["tools"], context_tokens=rewriter.CONTEXT_TOKENS,
+                                                      reply_tokens=body["max_tokens"])
+                            if not body["tools"]:
+                                body.pop("tools"); body.pop("tool_choice")
+                        else:
+                            fit_tools(messages, (), context_tokens=rewriter.CONTEXT_TOKENS, reply_tokens=body["max_tokens"])
                         j = await complete(f"http://127.0.0.1:{rewriter.PORT}/v1/chat/completions",p["name"],body)
                         llm.last = time.time()
                 else:
@@ -143,6 +152,5 @@ class ModelCalls:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                # Names only; provider errors may contain request URLs or private credentials.
-                errors.append(f"{p.get('name', '模型')}：{type(e).__name__}")
+                errors.append(f"{p.get('name', '模型')}：{failure_reason(e)}")
         raise ToolError("模型调用失败，请检查服务和工具调用能力。" + "；".join(errors))

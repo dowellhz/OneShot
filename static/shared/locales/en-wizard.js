@@ -339,6 +339,7 @@ Object.assign(window.OneShotEnglish ||= Object.create(null), {
   "成片尚未生成。": "The rough cut is not ready.",
   "分镜已修改，请核对后继续。": "The storyboard changed. Review it before continuing.",
   "另一镜已有同一组动作。请只保留这一镜要拍的动作。": "Another shot repeats the same actions. Keep only the action this shot needs.",
+  "计划约 {seconds} 秒，比目标 {target} 秒长 {extra} 秒。每个镜头按动作和台词取 5、8、10 或 14 秒，可合并镜头或删减动作来缩短。": "The plan runs about {seconds} seconds, {extra} seconds longer than the {target}-second target. Each shot takes 5, 8, 10, or 14 seconds to fit its action and lines. Merge shots or cut actions to shorten it.",
   "台词粗估需要 {seconds} 秒。请缩短台词或增加镜头时长。": "The dialogue needs about {seconds} seconds. Shorten the lines or extend the shot.",
   "先写剧本": "Write screenplay first",
   "剧本初稿": "Screenplay draft",

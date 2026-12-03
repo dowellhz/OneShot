@@ -141,5 +141,15 @@ module.exports = async function wizardProduction({assert, equal, evaluate, engli
   assert.equal(result.sameBatch,true);
   equal(result.film,[...result.videoIds]);
   equal([result.recoveredPrompt,result.retries],["Frozen shot prompt",englishSmoke ? [true] : []]);
-  console.log("Rough cut passed: review, pinned upload, server receipt or same-ID retry, and editable final.");
+  const note = evaluate(`(() => {
+    const plan = seconds => ({data:{shots:seconds.map(duration=>({duration}))}});
+    const text = (script,target) => { const box=document.createElement("div"); box.innerHTML=wizardDurationNote(script,target); return box.textContent; };
+    return {over:text(plan([8,8,8]),15), close:text(plan([5,8,5]),15), unset:text(plan([8,8,8]),0)};
+  })()`);
+  assert.equal(note.over, englishSmoke
+    ? "The plan runs about 24 seconds, 9 seconds longer than the 15-second target. Each shot takes 5, 8, 10, or 14 seconds to fit its action and lines. Merge shots or cut actions to shorten it."
+    : "计划约 24 秒，比目标 15 秒长 9 秒。每个镜头按动作和台词取 5、8、10 或 14 秒，可合并镜头或删减动作来缩短。",
+    "a plan well over the target length says why");
+  equal([note.close,note.unset],["",""], "a plan near the target or without one shows no note");
+  console.log("Rough cut passed: review, pinned upload, server receipt or same-ID retry, editable final, and length note.");
 };

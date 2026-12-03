@@ -78,7 +78,9 @@ def context(comfy_dir, story, refs, nshots, seconds, style, aspect, total_second
     if seconds:
         head += f"\n普通镜头参考时长：约 {int(seconds)} 秒，按内容调整。"
     if total_seconds:
-        head += f"\n全片目标时长：约 {int(total_seconds)} 秒。先保证动作和对白完整。"
+        # Each shot rounds up to the next supported clip length, so extra shots and beats add length quickly.
+        head += (f"\n全片目标时长：约 {int(total_seconds)} 秒，即所有镜头 duration 之和。先保证动作和对白完整；"
+                 "在此前提下合并相邻的小动作、少用镜头，让总时长尽量接近目标。")
     head += f"\n画幅：{aspect or '16:9'}"
     if refs:
         head += "\n\n参考图（按顺序附上）：\n" + "\n".join(

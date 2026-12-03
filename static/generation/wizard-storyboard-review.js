@@ -27,6 +27,19 @@ function wizardStoryboardWarnings(script) {
   return warnings;
 }
 
+// The film length is a target: each shot rounds up to the shortest clip length (5, 8, 10 or 14 s) that fits its
+// action and lines, so the plan can run longer. Overruns under one clip step are expected; larger ones get a note
+// instead of pausing production.
+function wizardDurationNote(script, targetSeconds = W?.dur) {
+  const target = Number(targetSeconds) || 0;
+  const planned = (script?.data.shots || []).reduce((sum,shot)=>sum+(Number(shot.duration)||0),0);
+  const extra = planned - target;
+  if (!target || !planned || extra < Math.max(5, target*.25)) return "";
+  return OneShotI18n.html`<p class="est" role="status">${OneShotI18n.t(
+    "计划约 {seconds} 秒，比目标 {target} 秒长 {extra} 秒。每个镜头按动作和台词取 5、8、10 或 14 秒，可合并镜头或删减动作来缩短。",
+    {seconds:planned,target,extra})}</p>`;
+}
+
 function wizardStoryboardWarningMarkup(issues = []) {
   return issues.map(issue=>`<p class="wz-shot-error" role="status">${esc(issue)}</p>`).join("");
 }

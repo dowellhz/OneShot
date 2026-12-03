@@ -58,6 +58,14 @@ module.exports = async function assistantEditsAndRecovery(workspace, scenarioSta
  const merged=evaluate('acMerge({rev:1,nodes:[{id:"x",name:"old",x:0}],edges:[]},{rev:1,nodes:[{id:"x",name:"new",x:0}],edges:[]},{rev:2,nodes:[{id:"x",name:"old",x:100},{id:"y",name:"result"}],edges:[]})');
  equal(merged.nodes,[{id:'x',name:'new',x:100},{id:'y',name:'result'}],'disjoint manual and agent edits merge');
  assert.throws(()=>evaluate('acMerge({nodes:[{id:"x",name:"old"}]},{nodes:[{id:"x",name:"mine"}]},{nodes:[{id:"x",name:"theirs"}]})'),/同一内容/);
+ const jobBase={nodes:[{id:'shot',cur:0,job:{ids:['j1']},versions:[{ref:'output:h3studio/a.png'}]}]};
+ const finished=(extra,more=[])=>({nodes:[{id:'shot',cur:1,job:null,versions:[{ref:'output:h3studio/a.png'},
+  {ref:'output:h3studio/b.mp4',...extra},...more]}]});
+ equal(evaluate(`acMerge(${JSON.stringify(jobBase)},${JSON.stringify(finished({url:'/m/b',seed:1}))},${JSON.stringify(finished({seed:1,url:'/m/b',mode:'H3'}))})`).nodes[0].versions,
+  [{ref:'output:h3studio/a.png'},{ref:'output:h3studio/b.mp4',seed:1,url:'/m/b',mode:'H3'}],'a job result recorded by two tabs keeps the saved copy');
+ equal(evaluate(`acMerge(${JSON.stringify(jobBase)},${JSON.stringify(finished({},[{ref:'output:h3studio/c.png'}]))},${JSON.stringify(finished({mode:'H3'}))}).nodes[0].versions.map(v=>v.ref)`),
+  ['output:h3studio/a.png','output:h3studio/b.mp4','output:h3studio/c.png'],'local-only versions are appended after the saved ones');
+ assert.throws(()=>evaluate(`acMerge(${JSON.stringify(jobBase)},${JSON.stringify({nodes:[{id:'shot',cur:0,versions:[{ref:'output:h3studio/z.png'}]}]})},${JSON.stringify(finished({}))})`),/同一内容/);
  const linkBase={nodes:[{id:'source1'},{id:'source2'},{id:'target1'},{id:'target2'}],edges:[],seq:4,view:{x:0,y:0,k:1}};
  const localLinks={...linkBase,edges:[{from:'source2',to:'target1',role:'first'},{from:'source1',to:'target1',role:'last'}],seq:5,view:{x:100,y:0,k:1}};
  const peerLinks={...linkBase,edges:[{from:'source1',to:'target2'}],seq:7,view:{x:230,y:0,k:1}};

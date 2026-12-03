@@ -25,6 +25,15 @@ function acCheckMergedEdges(boards, merged) {
  }
 }
 
+// Every open tab records a finished generation job on its own. When both sides only appended
+// versions to the shared history, keep the saved copy of each file and add the local-only files.
+function acMergeVersions(base,local,remote){
+ const refs=list=>Array.isArray(list)&&list.every(v=>typeof v?.ref==="string"&&v.ref)?list.map(v=>v.ref):null;
+ const [a,l,r]=[base,local,remote].map(refs);
+ if(!a||!l||!r||!a.every((ref,i)=>l[i]===ref&&r[i]===ref))return null;
+ const saved=new Set(r);
+ return [...remote,...local.slice(a.length).filter(v=>!saved.has(v.ref))];
+}
 function acMerge(base,local,remote,pick){
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),missing=Symbol("missing");
  const record=value=>value&&typeof value==="object"&&!Array.isArray(value);
@@ -39,6 +48,7 @@ function acMerge(base,local,remote,pick){
    }
    return Object.fromEntries(entries);
   }
+  if(path.at(-1)==="versions"){const versions=acMergeVersions(a,l,r);if(versions)return versions;}
   if(pick)return pick(path,l,r);
   throw new Error("同一内容已被修改");
  }

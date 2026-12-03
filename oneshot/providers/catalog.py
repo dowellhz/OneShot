@@ -25,7 +25,11 @@ from oneshot.storage import db
 
 
 class ProviderError(RuntimeError):
-    pass
+    """A provider call failed. ``status`` is the HTTP status, when the provider answered."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 # --------------------------------------------------------------------------- storage
@@ -336,7 +340,7 @@ async def json_req(http: aiohttp.ClientSession, method: str, url: str, who: str,
                 if chat_progress is not None and (r.status in (405,415,501) or
                         r.status in (400,422) and "stream" in _errmsg(j).casefold()):
                     raise ChatStreamUnsupported("模型接口不支持流式回复")
-                raise ProviderError(f"{who} 返回错误（{r.status}）：{_errmsg(j)}")
+                raise ProviderError(f"{who} 返回错误（{r.status}）：{_errmsg(j)}", r.status)
             return j
     except aiohttp.ClientError as e:
         raise ProviderError(f"连不上 {who}：{e.__class__.__name__} {e}")
