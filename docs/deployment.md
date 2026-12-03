@@ -87,7 +87,7 @@ python scripts/fetch_image_models.py qwen-image-2.1 flux-2-klein-4b
 
 ## 可选组件
 
-- **提示词改写 / 写剧本（本地）**：[llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server` + Qwen3.5-9B GGUF 与 mmproj（`H3_LLAMA_SERVER`、`H3_LLM_MODEL`、`H3_LLM_MMPROJ`）。也可以只用第三方文本模型。
+- **提示词改写 / 写剧本（本地）**：[llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server` + Qwen3.5-9B GGUF 与 mmproj（`H3_LLAMA_SERVER`、`H3_LLM_MODEL`、`H3_LLM_MMPROJ`）。H3 引擎占用显存、GPU 上放不下时，会自动改在 CPU 上运行（较慢）。也可以只用第三方文本模型。
 - **配音**：`python3 -m venv tts-venv && tts-venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && tts-venv/bin/pip install "kokoro>=0.9.4" "misaki[zh]>=0.9.4" soundfile`，装好后 `touch tts-venv/.ready`。
 - **字幕字体**：把 Noto Sans SC 放到 `fonts/NotoSansSC.ttf`。
 - **H3-Image 智能扩写**：需要 H3-Image 官方工作流里的扩写提示词（`templates/h3image_t2i.json`、`h3image_edit.json`），没有时自动跳过。

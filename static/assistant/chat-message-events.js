@@ -134,7 +134,7 @@ function acAppendEvent(e,replay=false){
    ? ["找到 "+result.memories.length+" 条创作记忆",...result.memories.map(a=>`${a.name} · ${cmKind(a)}`)].join("\n")
    : "当前范围内没有匹配的资产。";
   else if(result.memory)description="已保存记忆："+result.memory.name;
-  detail.textContent=result.error||result.text||description;
+  detail.textContent=acErrorText(result.error)||result.text||description;
   output.replaceChildren(detail);
   output.insertAdjacentHTML("beforeend",acResultCards(result));
   if(result.sources?.length)output.insertAdjacentHTML("beforeend",acWebSources(result.sources));

@@ -15,13 +15,17 @@ from oneshot.config import DATA_DIR, ROOT
 
 HOME = Path.home()
 LLAMA = Path(os.environ.get("H3_LLAMA_SERVER", str(HOME / "llama.cpp/build/bin/llama-server")))
-MODEL = Path(os.environ.get("H3_LLM_MODEL", "/d2/Lego/llm/qwen3.5-9b/Qwen3.5-9B-Q6_K.gguf"))
-MMPROJ = Path(os.environ.get("H3_LLM_MMPROJ", "/d2/Lego/llm/qwen3.5-9b/mmproj-F16.gguf"))
+MODEL = Path(os.environ.get("H3_LLM_MODEL", "/d2/oneshot-models/llm/qwen3.5-9b/Qwen3.5-9B-Q6_K.gguf"))
+MMPROJ = Path(os.environ.get("H3_LLM_MMPROJ", "/d2/oneshot-models/llm/qwen3.5-9b/mmproj-F16.gguf"))
 PORT = int(os.environ.get("H3_LLM_PORT", "8192"))
 # Context window of the local llama-server, in tokens; requests to it must fit inside.
 CONTEXT_TOKENS = 32768
 IDLE_S = 300
 SETTINGS = DATA_DIR / "settings.json"
+
+
+class LocalModelStartError(RuntimeError):
+    """The local llama-server did not become ready; the message is written for the user."""
 
 
 def load_remote() -> dict:
@@ -121,26 +125,36 @@ class LLM:
                 await asyncio.sleep(1.5)
             except Exception:
                 pass
+            # The H3 engine can hold most of the VRAM; when the model does not fit, run it on the CPU instead.
+            if not await self._launch(gpu=True):
+                return
+            print("local Qwen could not start on the GPU; starting it on the CPU (see h3studio/llm.log)", flush=True)
+        if failure := await self._launch(gpu=False):
+            raise LocalModelStartError(failure)
+
+    async def _launch(self, *, gpu: bool) -> str:
+        """Start llama-server and wait until it answers. Return "" when ready, otherwise why it failed."""
         args = [str(LLAMA), "-m", str(MODEL), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(CONTEXT_TOKENS), "-np", "1",
                 "--jinja", "-fa", "on", "-ngl", "99" if gpu else "0"]
         if MMPROJ.is_file():
             args += ["--mmproj", str(MMPROJ)]
         if not gpu:
             args += ["-t", "16", "--no-mmproj-offload"]
-        log = open(ROOT / "llm.log", "ab")
-        self.proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        with open(ROOT / "llm.log", "ab") as log:
+            self.proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         self.device = "GPU" if gpu else "CPU"
         for _ in range(240):
             if self.proc.poll() is not None:
-                raise RuntimeError("改写模型启动失败（见 h3studio/llm.log）")
+                return "改写模型启动失败（见 h3studio/llm.log）"
             try:
                 async with self.http().get(f"http://127.0.0.1:{PORT}/health", timeout=aiohttp.ClientTimeout(total=2)) as r:
                     if r.status == 200:
-                        return
+                        return ""
             except Exception:
                 pass
             await asyncio.sleep(0.5)
-        raise RuntimeError("改写模型启动超时")
+        await asyncio.to_thread(self.stop)
+        return "改写模型启动超时"
 
     def stop(self):
         if self.running():

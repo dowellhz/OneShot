@@ -57,6 +57,7 @@ const scenarios = [
  require('./workspace/assistant-dictation-and-approval.cjs'),
  require('./workspace/assistant-fullscreen-retry-and-memory.cjs'),
  require('./workspace/assistant-task-center.cjs'),
+ require('./workspace/assistant-model-errors.cjs'),
  require('./workspace/creative-apps-and-assistant-context.cjs'),
  require('./workspace/image-layer-workspace.cjs'),
  require('./workspace/story-film-timing.cjs'),
@@ -99,6 +100,7 @@ async function run() {
   await previsActing(workspace);
   await wizardPrevisMotion(workspace);
   await characterStyle(workspace);
+  await require('./workspace/assistant-model-errors.cjs')(workspace);
   return;
  }
  const scenarioState = {};

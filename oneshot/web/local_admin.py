@@ -18,10 +18,12 @@ import aiohttp
 from aiohttp import web
 
 from oneshot.config import ROOT
+from oneshot.generation import rewriter
 
 HOME = Path.home()
 COMFY_DIR = HOME / "ComfyUI"
-MODEL_DIRS = [Path("/d2/Lego/minimax-h3"), Path("/d2/Lego/llm/qwen3.5-9b")]
+# The same locations the H3 engine (engine/h3engine.py) and the local Qwen read their weights from.
+MODEL_DIRS = [Path(os.environ.get("H3_WEIGHTS", "/d2/oneshot-models/minimax-h3")), rewriter.MODEL.parent]
 DS_SERVICE = HOME / "InferSSD/experiment/web/service.json"
 DS_START = HOME / "InferSSD/experiment/start_deepseek_web_after_test.py"
 ENGINE_SH = ROOT / "engine.sh"

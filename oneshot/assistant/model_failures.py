@@ -7,6 +7,7 @@ a few keywords, never copied from the provider.
 from __future__ import annotations
 
 from oneshot.assistant.chat_state import ToolError
+from oneshot.generation.rewriter import LocalModelStartError
 from oneshot.providers import catalog as providers
 
 STATUS_REASONS = {
@@ -21,7 +22,7 @@ STATUS_REASONS = {
 
 
 def failure_reason(error: BaseException) -> str:
-    if isinstance(error, ToolError):
+    if isinstance(error, (ToolError, LocalModelStartError)):
         # Raised by OneShot itself with text written for the user.
         return str(error)
     if isinstance(error, providers.ProviderError):

@@ -83,6 +83,8 @@ class FailureReasons(unittest.TestCase):
             (asyncio.TimeoutError(), "响应超时"),
             (KeyError("choices"), "返回格式不正确"),
             (ToolError("模型未返回文字或工具调用"), "模型未返回文字或工具调用"),
+            (rewriter.LocalModelStartError("改写模型启动失败（见 h3studio/llm.log）"), "改写模型启动失败（见 h3studio/llm.log）"),
+            (RuntimeError(f"internal {SECRET}"), "RuntimeError"),
         ]
         for error, reason in cases:
             with self.subTest(reason=reason):

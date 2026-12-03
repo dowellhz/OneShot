@@ -32,9 +32,9 @@ if __package__:
 else:
     from h3_checkpoint import DEV, fuse_lora, mmap_safetensors, read_safetensors
 
-H3 = Path(os.environ.get("H3_WEIGHTS", "/d2/Lego/minimax-h3"))
-IMG_BASE = Path(os.environ.get("H3_IMAGE_BASE", "/d2/Lego/minimax-h3/MiniMax-H3-Image"))
-IMG_PRUNED = Path(os.environ.get("H3_IMAGE_PRUNED", "/d2/Lego/minimax-h3/diffusion_models/minimax_h3_image_pruned_bf16.safetensors"))
+H3 = Path(os.environ.get("H3_WEIGHTS", "/d2/oneshot-models/minimax-h3"))
+IMG_BASE = Path(os.environ.get("H3_IMAGE_BASE", "/d2/oneshot-models/minimax-h3/MiniMax-H3-Image"))
+IMG_PRUNED = Path(os.environ.get("H3_IMAGE_PRUNED", "/d2/oneshot-models/minimax-h3/diffusion_models/minimax_h3_image_pruned_bf16.safetensors"))
 BASE = Path(os.environ.get("H3_BASE", str(Path.home() / "h3engine/MiniMax-H3")))
 FILES = {
     "fl2va": H3 / "diffusion_models/minimax_h3_fl2va_bf16.safetensors",

@@ -87,7 +87,7 @@ The engine needs Diffusers with `QwenImage21Pipeline` and `Flux2KleinPipeline`, 
 
 ## Optional components
 
-- **Local prompt rewriting and scriptwriting** use `llama-server` with Qwen3.5-9B GGUF and mmproj. Set `H3_LLAMA_SERVER`, `H3_LLM_MODEL`, and `H3_LLM_MMPROJ`. A third-party text provider can handle these tasks as well. [llama.cpp](https://github.com/ggml-org/llama.cpp)
+- **Local prompt rewriting and scriptwriting** use `llama-server` with Qwen3.5-9B GGUF and mmproj. Set `H3_LLAMA_SERVER`, `H3_LLM_MODEL`, and `H3_LLM_MMPROJ`. When the H3 engine leaves too little VRAM, the server runs on the CPU instead, more slowly. A third-party text provider can handle these tasks as well. [llama.cpp](https://github.com/ggml-org/llama.cpp)
 - **Voiceover** uses a CPU environment. Run `python3 -m venv tts-venv && tts-venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && tts-venv/bin/pip install "kokoro>=0.9.4" "misaki[zh]>=0.9.4" soundfile`, then run `touch tts-venv/.ready`.
 - **Subtitle font** uses Noto Sans SC at `fonts/NotoSansSC.ttf`.
 - **H3-Image prompt expansion** uses the official workflow prompts from `templates/h3image_t2i.json` and `h3image_edit.json`. Expansion is skipped if the templates are unavailable.

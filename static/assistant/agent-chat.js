@@ -65,7 +65,7 @@ async function acStopCurrent(expectedId=acActive()?.id){
  await acPoll();
  return true;
 }
-async function acApi(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});let j;try{j=await r.json();}catch{throw new Error("服务返回异常，请稍后重试");}if(!r.ok)throw new Error(j.error||"请求失败");return j;}
+async function acApi(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});let j;try{j=await r.json();}catch{throw new Error("服务返回异常，请稍后重试");}if(!r.ok)throw new Error(acErrorText(j.error)||"请求失败");return j;}
 function acRenderState(){
  if(AC.open)acRenderRefs();
  acRenderDocuments();
@@ -75,7 +75,7 @@ function acRenderState(){
  for(const button of $$("[data-retry-call]",$("#acMessages"))) {
   button.disabled=!!(button.dataset.attempted||button.dataset.sending||active||AC.queue.length||AC.sending);
  }
- $("#acStatus").textContent=active?AC_STATES[active.state]:(latest?.error||AC_STATES[latest?.state]||OneShotI18n.t("可以讨论，也可以直接操作当前画布"));
+ $("#acStatus").textContent=active?AC_STATES[active.state]:(acErrorText(latest?.error)||AC_STATES[latest?.state]||OneShotI18n.t("可以讨论，也可以直接操作当前画布"));
  if(AC.questionnaires.length)$("#acStatus").textContent="请完成创作确认后继续";
  const queue=$("#acQueue");
  const queueMarkup=AC.queue.map((item,index)=>`<li data-queued-task="${esc(item.id)}" tabindex="-1"><span title="${esc(item.text)}">${esc(item.text)}</span>
