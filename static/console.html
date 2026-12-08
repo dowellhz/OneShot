@@ -123,7 +123,7 @@ th { background: transparent; } tr:last-child td { border-bottom: none; } tr:hov
 <link rel="stylesheet" href="/static/console/console-projects.css?v=2">
 <link rel="stylesheet" href="/static/shared/i18n.css?v=1">
 <script src="/static/shared/locales/en-workspace.js?v=1"></script>
-<script src="/static/shared/locales/en-pages.js?v=5"></script>
+<script src="/static/shared/locales/en-pages.js?v=6"></script>
 <script src="/static/console/noiz-voices.js?v=1"></script>
 <script src="/static/shared/locales/en-projects.js?v=1"></script>
 <script src="/static/shared/locales/en-workflows.js?v=13"></script>
@@ -266,8 +266,8 @@ async function pgServices() {
   });
   $$("[data-test]").forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = OneShotI18n.t("测试中…");
-    try { const r = await api(`/api/admin/providers/${b.dataset.test}/test`, {}); toast("✓ " + r.detail, 4000); }
-    catch (e) { toast("✗ " + e.message, 6000); }
+    try { const r = await api(`/api/admin/providers/${b.dataset.test}/test`, {}); toast("✓ " + tr(r.detail), 4000); }
+    catch (e) { toast("✗ " + tr(e.message), 6000); }
     b.disabled = false; b.textContent = OneShotI18n.t("测试");
   });
   $$("[data-edit]").forEach(b => b.onclick = () => editProvider(P[b.dataset.edit]));
@@ -289,14 +289,21 @@ function editProvider(p) {
     <label class="f">名称<input class="in" id="pn" value="${esc(p.name || "")}"></label>
     ${cat.fields.map(f => `<label class="f">${esc(tr(f.t))}${f.options ? `<select class="in" data-f="${f.k}">${Object.entries(f.options).map(([a, t]) => `<option value="${a}" ${(p.config[f.k] ?? f.default) === a ? "selected" : ""}>${esc(tr(t))}</option>`).join("")}</select>`
       : `<input class="in" data-f="${f.k}" ${f.secret ? `type="password" autocomplete="off" data-secret="1" placeholder="${esc(p.secrets?.[f.k] ? tr("已保存（{key}），留空不修改",{key:p.secrets[f.k]}) : tr(f.hint || ""))}"` : `value="${esc(p.config[f.k] ?? f.default ?? "")}" placeholder="${esc(tr(f.hint || ""))}"`}>`}</label>`).join("")}
-    <div class="faint" style="margin:12px 0 4px">每项能力默认用的模型（可以填官方的新模型名）</div>
-    ${cat.caps.map(c => `<label class="f">${tr(CAPN[c])}<input class="in" data-m="${c}" list="pm_${c}" value="${esc((p.config.models || {})[c] || cat.models[c]?.[0] || "")}"><datalist id="pm_${c}">${(cat.models[c] || []).map(m => `<option value="${m}">`).join("")}</datalist></label>`).join("")}
+    ${p.kind==="vidu" ? "" : OneShotI18n.html`<div class="faint" style="margin:12px 0 4px">每项能力默认用的模型（可以填官方的新模型名）</div>`}
+    ${cat.caps.map(c => {
+      const models = cat.models[c] || [], current = p.config.models?.[c] || models[0] || "";
+      const input = p.kind === "vidu"
+        ? `<select class="in" data-m="${c}">${models.map(m => `<option value="${m}" ${m === current ? "selected" : ""}>${m}</option>`).join("")}</select>`
+        : `<input class="in" data-m="${c}" list="pm_${c}" value="${esc(current)}"><datalist id="pm_${c}">${models.map(m => `<option value="${m}">`).join("")}</datalist>`;
+      return `<label class="f">${tr(CAPN[c])}${input}</label>`;
+    }).join("")}
     ${p.kind==="ark"?`<label class="f">Seedance 接入点对应型号
       <textarea class="in" id="videoEndpointModels" rows="3" maxlength="8000" placeholder="ep-example seedance-2.5">${esc(Object.entries(p.config.video_endpoint_models || {}).map(([id,model])=>id+" "+model).join("\n"))}</textarea>
       <span class="faint">使用接入点 ID 时，每行填一组 ID 和型号，例如 ep-example seedance-2.5。可填 seedance-2.0、seedance-2.0-fast、seedance-2.0-mini、seedance-2.5、seedance-2.5-flash。</span></label>`:""}
     ${cat.caps.some(c=>["image","video"].includes(c))?OneShotI18n.html`<label class="f">生成费用参考（人民币）
       <textarea class="in" id="generationRates" rows="3" maxlength="8000">${esc(Object.entries(p.config.generation_rates || {}).map(([key,value])=>key+" "+value).join("\n"))}</textarea>
-      <span class="faint">每行一项。图片填 image 模型名 每张费用。视频填 video 模型名 档位 每秒费用，档位为 std、hd、480p 或 4k。${p.kind==="minimax"?" 云端 H3 可用相同格式增填 video-input（每秒参考视频）、video-image（每张超额参考图）和 video-ref（MG 参考模式每秒成片）。":""} 单价未知时留空。</span></label>`:""}
+      <span class="faint">${p.kind==="vidu" ? esc(tr("每行填写 video 模型名 档位 每秒费用。Vidu 的档位为 540p、std（720p）或 hd（1080p）。")) :
+        tr("每行一项。图片填 image 模型名 每张费用。视频填 video 模型名 档位 每秒费用，档位为 std、hd、480p 或 4k。")}${p.kind==="minimax"?" 云端 H3 可用相同格式增填 video-input（每秒参考视频）、video-image（每张超额参考图）和 video-ref（MG 参考模式每秒成片）。":""} 单价未知时留空。</span></label>`:""}
     <label class="f">状态<select class="in" id="pe"><option value="1" ${p.enabled ? "selected" : ""}>启用</option><option value="0" ${!p.enabled ? "selected" : ""}>停用</option></select></label>
     <div class="row" style="margin-top:16px">${isNew ? "" : OneShotI18n.html`<button class="btn danger" id="pdel">删除</button>`}<span class="grow"></span><button class="btn" onclick="closeModal()">取消</button><button class="btn pri" id="psave">保存并测试</button></div>
     <div class="faint" id="pmsg" style="margin-top:8px"></div>`);
@@ -314,7 +321,7 @@ function editProvider(p) {
       try { const t = await api(`/api/admin/providers/${r.id}/test`, {}); toast("✓ " + tr("已保存") + " · " + tr(t.detail), 4500); closeModal(); }
       catch (e) { $("#pmsg", box).textContent = tr("已保存，但测试失败：{error}", {error:tr(e.message)}); p.id = r.id; }
       pgServices();
-    } catch (e) { $("#pmsg", box).innerHTML = `<span style="color:#ff8a8a">${esc(e.message)}</span>`; }
+    } catch (e) { $("#pmsg", box).innerHTML = `<span style="color:#ff8a8a">${esc(tr(e.message))}</span>`; }
   };
   $("#pdel", box)?.addEventListener("click", async e => {
     if (!e.target.classList.contains("arm")) { e.target.classList.add("arm"); e.target.textContent = OneShotI18n.t("确定删除？"); return; }

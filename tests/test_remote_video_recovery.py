@@ -7,6 +7,7 @@ from PIL import Image
 from oneshot.storage import db
 import server
 from oneshot.generation import remote_jobs
+from oneshot.providers import vidu
 from chat_fixture import ChatFixture
 
 
@@ -53,6 +54,8 @@ class RemoteVideoRecovery(ChatFixture):
                 "task":{"status":"succeeded","content":{"url":"https://media.example/result.mp4"}}}),
             "ark": ("ep-example", {"id":"external-42"}, {
                 "status":"succeeded","content":{"video_url":"https://media.example/result.mp4"}}),
+            "vidu": ("viduq3-pro", {"task_id":"external-42"}, {
+                "state":"success","creations":[{"url":"https://media.example/result.mp4"}]}),
         }
         source = self.root / "video.mp4"
         frames = (Image.new("RGB", (64, 64), "red") for _ in range(24))
@@ -92,6 +95,8 @@ class RemoteVideoRecovery(ChatFixture):
                     self.assertNotIn("example-secret", recorded["request"])
                     if kind == "kling":
                         self.assertEqual(kwargs["params"], {"task_ids":task_id})
+                    elif kind == "vidu":
+                        self.assertTrue(url.endswith(f"/{task_id}/creations"))
                     else:
                         self.assertTrue(url.endswith("/" + task_id))
                     if not restarted:
@@ -100,6 +105,7 @@ class RemoteVideoRecovery(ChatFixture):
                     return result
 
                 with patch.object(server.remote, "json_req", side_effect=upstream), \
+                        patch.object(vidu, "json_req", side_effect=upstream), \
                         patch.object(server.remote, "download", side_effect=download), \
                         patch.object(server.providers, "get", return_value=provider), \
                         patch.object(remote_jobs, "start_remote", wraps=server.start_remote) as start:

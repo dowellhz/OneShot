@@ -89,9 +89,11 @@ def requested_reference_routes(raw):
 
 def reference_video_duration(raw, provider, model, motion):
     from_previs = motion and motion.get("source") == "previs"
-    limit = 14 if from_previs and not raw.get("extension") else remote.video_durations(provider["kind"],model,provider=provider)[-1]
+    options = remote.video_durations(provider["kind"],model,provider=provider)
+    limit = 14 if from_previs and not raw.get("extension") else options[-1]
+    minimum = options[0] if provider["kind"] == "vidu" else 2
     try:
-        seconds = image_editor.number(raw.get("duration"),2,limit,"成片时长",5)
+        seconds = image_editor.number(raw.get("duration"),minimum,limit,"成片时长",5)
     except ValueError as exc:
         raise http_errors.bad(str(exc)) from None
     return remote.video_duration(provider["kind"],model,seconds,provider=provider)
@@ -99,7 +101,10 @@ def reference_video_duration(raw, provider, model, motion):
 
 def checked_video_resolution(raw,kind,model,*,provider=None):
     quality = raw.get("quality")
-    if quality in ("480p","4k") and (raw.get("draft") or quality not in remote.video_resolutions(kind,model,provider=provider)):
+    options = remote.video_resolutions(kind,model,provider=provider)
+    if kind == "vidu" and quality is not None and (not isinstance(quality,str) or quality not in options):
+        raise http_errors.bad("请选择 Vidu 支持的分辨率")
+    if quality in ("480p","540p","4k") and (raw.get("draft") or quality not in options):
         raise http_errors.bad(f"当前生成模式不支持 {quality.upper()}，请更改分辨率或模型")
     quality = quality or remote.default_video_quality(kind, model, provider=provider)
     return "480p" if raw.get("draft") else remote.video_resolution(kind,model,quality,provider=provider)
@@ -276,7 +281,7 @@ async def describe_video_references(user,payload,object_plan):
               ("视频",len(payload.get("video_refs") or [])+bool(motion),limit),
               ("音频",len(payload.get("audio_refs") or []),limit))
     inputs = numbered_reference_inputs(workflow_review.capture_generation(payload)["inputs"],payload,
-                                       h3_labels=is_cloud_h3(provider,model))
+                                      provider=provider,model=model)
     input_video_seconds = (sum(clip["ticks"] for clip in clips) + (motion["ticks"] if motion else 0))/film.FPS
     return {"provider":provider["name"],"model":model,"duration":seconds,"quality":quality,
             "prompt":video_reference_prompt(payload,provider,model),
@@ -311,7 +316,7 @@ async def asset_reference_review(req,raw,*,replay_ref=None):
         _, roles = remote_video_prompt(payload,provider,model)
         resolve_video_reference_images(req["user"],payload)
         inputs = numbered_reference_inputs(workflow_review.capture_generation(payload)["inputs"],payload,
-                                           h3_labels=is_cloud_h3(provider,model))
+                                           provider=provider,model=model)
         for entry,role in zip(inputs,roles):
             set_video_preview_image_role(entry,role)
         seconds = reference_video_duration(payload,provider,model,None)

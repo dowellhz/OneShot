@@ -4,7 +4,7 @@
 async function api(path, body, method = "POST", headers = {}) {
   const r = await fetch(path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { error: t }; }
-  if (!r.ok) throw new Error(j.error || t || r.statusText); return j;
+  if (!r.ok) throw new Error(OneShotI18n.t(j.error || t || r.statusText)); return j;
 }
 function fullPrompt(n) {
   const parts = inputs(n, "text").map(t => typeof t.data.text === "string" ? t.data.text.trim() : "").filter(Boolean);
@@ -12,7 +12,7 @@ function fullPrompt(n) {
   if (!usesFields(n) && prompt) parts.push(prompt);   // field mode: the fields replace the free text
   return parts.join("\n");
 }
-function showErr(n, msg) { const b = $(".errbox", els.get(n.id)); b.textContent = msg || ""; b.classList.toggle("on", !!msg); }
+function showErr(n, msg) { const b = $(".errbox", els.get(n.id)); b.textContent = OneShotI18n.t(msg || ""); b.classList.toggle("on", !!msg); }
 function canvasGenerationError(n) { return els.get(n.id)?.querySelector(".errbox")?.textContent || ""; }
 const usesFields = n => !!n && n.type === "video" && n.data.pmode === "fields";
 const fieldsFilled = n => FIELDS.some(f => !["sound", "music"].includes(f.k) && (n.data.fields?.[f.k] || "").trim());

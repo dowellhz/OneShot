@@ -77,15 +77,18 @@ async def preview(req):
     inputs = workflow_review.capture_generation(payload)["inputs"]
     route = requested_generation_route(payload, "video")
     if route and route["provider"]["kind"] != "local_h3":
-        resolution = video_reference.checked_video_resolution(payload,route["provider"]["kind"],route["model"],provider=route["provider"])
-        prompt, roles = video_reference.remote_video_prompt(payload, route["provider"], route["model"])
+        provider, model = route["provider"], route["model"]
+        resolution = video_reference.checked_video_resolution(payload,provider["kind"],model,provider=provider)
+        prompt, roles = video_reference.remote_video_prompt(payload,provider,model)
         if not prompt:
             raise http_errors.bad("提示词不能为空")
-        mode = f"{route['provider']['name']} · {route['model']} · {resolution}"
-        if limit := video_reference.image_reference_limit(payload,route["provider"],route["model"]):
+        mode = f"{provider['name']} · {model} · {resolution}"
+        limit = video_reference.image_reference_limit(payload,provider,model)
+        if limit or provider["kind"] == "vidu":
             video_reference.resolve_video_reference_images(req["user"],payload)
-            inputs = video_reference.numbered_reference_inputs(inputs,payload,h3_labels=video_reference.is_cloud_h3(route["provider"],route["model"]))
-            seconds = video_reference.reference_video_duration(payload,route["provider"],route["model"],None)
+            seconds = video_reference.reference_video_duration(payload,provider,model,None)
+        if limit:
+            inputs = video_reference.numbered_reference_inputs(inputs,payload,provider=provider,model=model)
             mode += f" · {seconds:g} 秒 · 参考图 {len(inputs)}/{limit}"
             if any(entry.get("role")!="subject" for entry in inputs):
                 mode += " · 关键帧构图由提示词引导"
@@ -321,7 +324,7 @@ def generation_unit_cost(raw):
     except web.HTTPBadRequest:
         return None
     if not route or route["provider"]["kind"] == "local_h3":
-        if kind == "video" and (raw.get("draft") or raw.get("quality") in ("480p","4k")):
+        if kind == "video" and (raw.get("draft") or raw.get("quality") in ("480p","540p","4k")):
             return None
         return 0
     provider, model = route["provider"], route["model"]
@@ -333,7 +336,7 @@ def generation_unit_cost(raw):
     duration = raw.get("duration", 5)
     if type(duration) not in (float, int) or not 0 < duration <= 30:
         return None
-    if reference_video:
+    if reference_video or adapter == "vidu":
         try:
             duration = video_reference.reference_video_duration(raw,provider,model,{"source":"previs"} if raw.get("previs_guide") else None)
         except web.HTTPBadRequest:
@@ -352,7 +355,7 @@ def quoted_video_unit_cost(route, raw, seconds, *, input_video_seconds=None):
             return None
         quality = "480p"
     options = remote.video_resolutions(adapter,model,provider=provider)
-    if quality in ("480p","4k") and quality not in options:
+    if (adapter == "vidu" or quality in ("480p","540p","4k")) and (not isinstance(quality,str) or quality not in options):
         return None
     quality = quality if isinstance(quality,str) and quality in options else "std"
     if adapter=="minimax" and model in motion_reference.H3_CLOUD_MODELS:

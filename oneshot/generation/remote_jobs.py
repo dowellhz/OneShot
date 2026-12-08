@@ -37,11 +37,12 @@ async def generate_remote(req, raw: dict, route: dict, cap: str, *, motion=None,
     """Run one image / video request on a third-party provider; tracked in JOBS like a local job (id "x…")."""
     p, model = route["provider"], route["model"]
     u = req["user"]
+    is_vidu = cap == "video" and p["kind"] == "vidu"
     resolution = video_reference.checked_video_resolution(raw,p["kind"],model,provider=p) if cap=="video" else None
     quality = raw.get("quality")
     if cap == "video" and not quality:
         quality = remote.default_video_quality(p["kind"], model, provider=p)
-        if quality == "480p" and not raw.get("draft"):
+        if (quality == "480p" or is_vidu) and not raw.get("draft"):
             req["effective_video_quality"] = quality
     draft = raw.get("draft")
     if draft and (draft is not True or cap != "video" or not remote.supports_video_draft(p,model)):
@@ -60,11 +61,16 @@ async def generate_remote(req, raw: dict, route: dict, cap: str, *, motion=None,
         raise http_errors.bad("提示词不能为空")
     imgs = []
     if not (full_reference or image_references):
-        for im in raw.get("images") or []:
-            try:
-                imgs.append({**im, "path": tools.ref_path(config.COMFY_DIR, im["ref"])})
-            except Exception:
-                pass
+        images = raw.get("images") or []
+        if is_vidu:
+            paths = video_reference.resolve_video_reference_images(u, raw)
+            imgs = [{**entry, "path":path} for entry,path in zip(images,paths)]
+        else:
+            for im in images:
+                try:
+                    imgs.append({**im, "path": tools.ref_path(config.COMFY_DIR, im["ref"])})
+                except Exception:
+                    pass
     if cap == "image":
         nreq = {"prompt": re.sub(r"@图(\d+)", r"图\1", prompt), "images": [x["path"] for x in imgs],
                 "ar": float(raw.get("ar") or 1), "n": int(raw.get("count") or 1), "quality": raw.get("quality")}
@@ -100,9 +106,17 @@ async def generate_remote(req, raw: dict, route: dict, cap: str, *, motion=None,
                 nreq["replacement_path"] = path
     else:
         frames = [x for x in imgs if x.get("role") != "subject"]
+        if is_vidu:
+            duration = video_reference.reference_video_duration(raw,p,model,None)
+            try:
+                ratio = image_editor.number(raw.get("ar"), .4, 2.5, "画面宽高比", 16 / 9)
+            except ValueError as exc:
+                raise http_errors.bad(str(exc)) from None
+        else:
+            duration, ratio = float(raw.get("duration") or 5), float(raw.get("ar") or 16 / 9)
         nreq = {"prompt": prompt, "first": frames[0]["path"] if frames else None, "last": frames[-1]["path"] if len(frames) > 1 else None,
-                "refs": [x["path"] for x in imgs if x.get("role") == "subject"], "duration": float(raw.get("duration") or 5),
-                "ar": float(raw.get("ar") or 16 / 9), "quality": quality, "audio": True}
+                "refs": [x["path"] for x in imgs if x.get("role") == "subject"], "duration":duration,
+                "ar":ratio, "quality": quality, "audio": True}
     if motion or video_refs:
         if cap != "video" or not motion_reference.supports(p, model) or nreq["first"] is not None:
             raise http_errors.bad("此服务或参考素材不能用于动作参考")
@@ -129,7 +143,7 @@ async def generate_remote(req, raw: dict, route: dict, cap: str, *, motion=None,
             meta["mode_name"]="480p 样片 · "+meta["mode_name"]
         j = generation_jobs.JOBS[jid] = {"id": jid, "kind": cap, "state": "queued", "created": time.time(), "meta": meta}
         generation_jobs.attach_image_edit(j, raw)
-        request_data = {"prompt":prompt[:2000]}
+        request_data = {"prompt":prompt if is_vidu else prompt[:2000]}
         if resolution:
             request_data["resolution"] = resolution
         if from_previs:

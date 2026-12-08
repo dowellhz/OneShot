@@ -27,6 +27,7 @@ import aiohttp
 
 from oneshot.generation.media_files import _new
 from oneshot.generation.motion_reference import image_limit, ordered_video_references, video_model_for_limits
+from oneshot.providers import vidu
 from oneshot.providers.catalog import ProviderError, data_url, default_model, download, json_req
 from oneshot.providers.minimax import mm_base, mm_check, mm_headers
 from oneshot.providers.noiz import noiz_tts, test_noiz
@@ -44,9 +45,10 @@ from oneshot.providers.remote_images import ark_image, ds_image, gemini_image, o
 
 # =========================================================================== video
 
-def _ratio(ar: float) -> str:
-    opts = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0, "4:3": 4 / 3, "3:4": 3 / 4, "21:9": 21 / 9}
-    import math
+def _ratio(ar: float, *, wide=True) -> str:
+    opts = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0, "4:3": 4 / 3, "3:4": 3 / 4}
+    if wide:
+        opts["21:9"] = 21 / 9
     return min(opts, key=lambda k: abs(math.log(opts[k] / ar)))
 
 
@@ -84,7 +86,7 @@ def ark_base(p):
     return (p["config"].get("base_url") or "https://ark.cn-beijing.volces.com/api/v3").rstrip("/")
 
 
-VIDEO_BASES = {"kling": kling_base, "minimax": mm_base, "ark": ark_base}
+VIDEO_BASES = {"kling": kling_base, "minimax": mm_base, "ark": ark_base, "vidu": vidu.base}
 
 
 def video_endpoint(p):
@@ -103,6 +105,8 @@ def video_receipt(p, task_id, draft_created=None):
 
 def video_durations(kind, model, *, provider=None):
     model = video_model_for_limits(provider,model)
+    if kind == "vidu":
+        return list(vidu.durations(model))
     if kind == "kling":
         if model.startswith("kling-2.6"):
             return [5,10]
@@ -120,6 +124,8 @@ def video_duration(kind, model, duration, *, provider=None):
 
 def video_resolutions(kind, model, *, provider=None):
     model = video_model_for_limits(provider,model)
+    if kind == "vidu":
+        return vidu.QUALITIES
     if kind == "minimax":
         if model == "MiniMax-H3":
             return {"480p":"480P","std":"768P","hd":"2K"}
@@ -146,6 +152,8 @@ def video_resolutions(kind, model, *, provider=None):
 
 
 def default_video_quality(kind, model, *, provider=None):
+    if kind == "vidu":
+        return vidu.DEFAULT_QUALITY
     if kind == "ark" and "480p" in video_resolutions(kind, model, provider=provider):
         return "480p"
     return "hd"
@@ -363,9 +371,24 @@ async def ark_result(http, comfy_dir, p, receipt):
     return result
 
 
+async def vidu_video(http, comfy_dir, p, model, req, on_submitted=None):
+    task_id = await vidu.submit(http, p, model, req, duration=video_duration("vidu",model,req.get("duration")),
+                                resolution=video_resolution("vidu",model,req.get("quality")),
+                                aspect_ratio=_ratio(req.get("ar") or 16 / 9, wide=False))
+    receipt = video_receipt(p, task_id)
+    if on_submitted:
+        on_submitted(receipt)
+    return await vidu_result(http, comfy_dir, p, receipt)
+
+
+async def vidu_result(http, comfy_dir, p, receipt):
+    url = await _poll(lambda: vidu.result_url(http, p, receipt["task_id"]), p["name"])
+    return await _save_video(http, comfy_dir, p["name"], url)
+
+
 # =========================================================================== dispatch
 
-VIDEO_RESULTS = {"kling": kling_result, "minimax": mm_result, "ark": ark_result}
+VIDEO_RESULTS = {"kling": kling_result, "minimax": mm_result, "ark": ark_result, "vidu": vidu_result}
 
 
 async def resume_video(http, comfy_dir, p, receipt):
@@ -390,6 +413,7 @@ ADAPTERS = {
     ("kling", "video"): kling_video,
     ("minimax", "video"): mm_video,
     ("ark", "video"): ark_video,
+    ("vidu", "video"): vidu_video,
     ("ark", "image"): ark_image,
     ("dashscope", "image"): ds_image,
     ("openai", "image"): oai_image,
@@ -454,4 +478,4 @@ async def _test_openai(http, p):
 
 
 TESTS: dict = {"kling": _test_kling, "ark": _test_ark, "dashscope": _test_dashscope, "openai": _test_openai,
-               "gemini": test_gemini_image, "noiz": test_noiz}
+               "gemini": test_gemini_image, "noiz": test_noiz, "vidu": vidu.test_connection}

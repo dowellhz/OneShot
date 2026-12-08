@@ -181,7 +181,7 @@ def resolve_video_reference_images(user, raw):
 
 
 def ensure_reference_media_count(raw, provider_kind, model, object_plan):
-    limit = motion_reference.image_limit(model)
+    limit = motion_reference.image_reference_limit({"kind":provider_kind}, model) or motion_reference.image_limit(model)
     extra = (1 + bool(object_plan.get("replacement_ref"))) if object_plan else 0
     if len(raw.get("images") or []) + extra > limit:
         raise http_errors.bad(f"此服务最多支持 {limit} 张有效参考图")

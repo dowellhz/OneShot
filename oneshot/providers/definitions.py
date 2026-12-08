@@ -2,6 +2,9 @@
 
 from engine import image_models
 
+VIDU_MODELS = ("viduq3-pro", "viduq3-turbo")
+VIDU_IMAGE_LIMIT = 7
+
 CAPS = {
     "text": "文本（剧本、改写、扩写）",
     "vision": "看图（反推、看图填写、拉片）",
@@ -83,6 +86,11 @@ CATALOG: dict[str, dict] = {
               "fields": [{"k": "region", "t": "地域", "options": {"cn": "中国 api-beijing", "intl": "国际 api-singapore"}, "default": "cn"},
                          {"k": "api_key", "t": "API Key", "secret": True, "hint": "可灵开放平台控制台创建（只显示一次）"}],
               "desc": "4.0 最长 30 秒、1080p，自带音频；参考图走 Omni 接口"},
+    "vidu": {"label": "Vidu", "group": "video", "caps": ["video"],
+             "models": {"video": list(VIDU_MODELS)},
+             "fields": [{"k": "region", "t": "地域", "options": {"cn": "中国（api.vidu.cn）", "intl": "国际（api.vidu.com）"}, "default": "cn"},
+                        {"k": "api_key", "t": "API Key", "secret": True}],
+             "desc": "Vidu Q3 Pro 和 Turbo 支持文生视频、图生视频、首尾帧和多张参考图，成片带声音。"},
     "minimax": {"label": "MiniMax（云端 H3 / 语音 / 音乐）", "group": "multi", "caps": ["video", "tts", "music"],
                 "models": {"video": ["MiniMax-H3", "MiniMax-H3-Highspeed", "MiniMax-H3-Lite", "MiniMax-H3-Max",
                                      "MiniMax-H3-Max-Turbo", "MiniMax-H3-MG", "MiniMax-H3-NC"],

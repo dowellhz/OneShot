@@ -124,14 +124,27 @@ async function run() {
   const services = {
     caps:{ text:"文本（剧本、改写、扩写）", vision:"看图（反推、看图填写、拉片）",
       image:"生图 / 改图", asr:"语音转写（创作助手）" },
-    catalog:{}, providers:[h3,whisper,qwen,custom],
+    catalog:{vidu:{label:"Vidu", group:"video", caps:["video"],
+      models:{video:["viduq3-pro","viduq3-turbo"]},
+      fields:[{k:"region",t:"地域",options:{cn:"中国（api.vidu.cn）",intl:"国际（api.vidu.com）"},default:"cn"},
+        {k:"api_key",t:"API Key",secret:true}]}},
+    providers:[h3,whisper,qwen,custom],
     routes:{text:[{provider_id:qwen.id,model:"qwen3.5-9b"},{provider_id:"remote",model:"text-model"}],
       vision:[{provider_id:qwen.id,model:"qwen3.5-9b"}], image:[{provider_id:h3.id,model:"h3-image"}],
       asr:[{provider_id:whisper.id,model:"whisper-1"}]},
   };
   for (const locale of ["en", "zh-CN"]) {
-    const modelPage = page("console.html", locale, "console#services", async url =>
-      json(url === "/api/admin/providers" ? services : api[url]));
+    let saved;
+    const modelPage = page("console.html", locale, "console#services", async (url, options) => {
+      if (url === "/api/admin/providers" && options.method === "POST") {
+        saved = JSON.parse(options.body);
+        return json({id:"vidu-test"});
+      }
+      if (url === "/api/admin/providers/vidu-test/test") {
+        return json({detail:"Vidu API Key 有效，已查询账户积分"});
+      }
+      return json(url === "/api/admin/providers" ? services : api[url]);
+    });
     await wait();
     const modelDOM = modelPage.window.document;
     const english = locale === "en";
@@ -145,6 +158,20 @@ async function run() {
     assert.equal(text('[data-cap="asr"] option[value="custom"]'), "保留中文名称");
     assert.equal(text(".prov .faint"), english ? "Local H3 (4090)" : "本地 H3（4090）");
     assert.equal(modelDOM.querySelector('[data-cap="asr"] input').value, "whisper-1");
+    modelDOM.querySelector("#addp").click();
+    modelDOM.querySelector('.ci[data-k="vidu"]').click();
+    const region = modelDOM.querySelector('select[data-f="region"]');
+    assert.equal(region.options[1].textContent, english ? "International (api.vidu.com)" : "国际（api.vidu.com）");
+    region.value = "intl";
+    const key = modelDOM.querySelector('[data-f="api_key"]');
+    assert.equal(key.type, "password");
+    key.value = "fixture-vidu-key";
+    modelDOM.querySelector('select[data-m="video"]').value = "viduq3-turbo";
+    await modelDOM.querySelector("#psave").onclick();
+    assert.equal(saved.config.region, "intl");
+    assert.equal(saved.config.models.video, "viduq3-turbo");
+    assert.equal(saved.secrets.api_key, "fixture-vidu-key");
+    assert.match(text("#toast"), english ? /Vidu API key verified/ : /Vidu API Key 有效/);
     modelPage.window.close();
   }
 

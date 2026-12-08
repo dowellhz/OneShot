@@ -33,6 +33,8 @@ python3.12 -m venv .venv
 
 Open `http://localhost:8190` and create the first administrator. Go to **Console → Models and services** to connect third-party services and set the default models for text, vision, image, video, and voiceover. Image, video, and audio nodes can also select from compatible configured models. A web host using third-party APIs can run without local generation models.
 
+To connect Vidu, add **Vidu** in **Models and services**, select the region where you created your API key, and save the key. The service test verifies the key by checking the account balance. Video nodes can use Vidu Q3 Pro or Q3 Turbo with text, one image, first and last frames, or up to seven reference images, at 540p, 720p, or 1080p. [Vidu international platform](https://platform.vidu.com/) · [China platform](https://platform.vidu.cn/)
+
 Switch between Chinese and English on the sign-in page, in the console, or on the canvas. The preference is saved in the current browser.
 
 ### Deploy local models on a Linux GPU

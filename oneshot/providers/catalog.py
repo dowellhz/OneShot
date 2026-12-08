@@ -130,6 +130,7 @@ def generation_rates(value, caps, *, kind=None):
     if not isinstance(value, str) or len(value) > 8000:
         raise ProviderError("费用设置须为最多 8000 字符的文本")
     rates = {}
+    qualities = ("540p","std","hd") if kind == "vidu" else ("std","hd","480p","4k")
     for number, line in enumerate(value.splitlines(), 1):
         if not line.strip():
             continue
@@ -139,7 +140,7 @@ def generation_rates(value, caps, *, kind=None):
         if (cap not in ("image", "video") and not reference_rate or
                 ("video" if reference_rate else cap) not in caps or
                 len(parts) != (3 if cap == "image" else 4) or len(parts[1]) > 200 or
-                cap != "image" and parts[2] not in ("std","hd","480p","4k") or
+                cap != "image" and parts[2] not in qualities or
                 not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,4})?", parts[-1])):
             raise ProviderError(f"第 {number} 行费用设置格式有误")
         key = " ".join(parts[:-1])
@@ -180,6 +181,11 @@ def save(pid: str | None, kind: str, name: str, config: dict, secrets: dict, ena
     for k in ("models",):                       # admin-chosen model ids per capability
         if isinstance(config.get(k), dict):
             conf[k] = {c: str(m).strip() for c, m in config[k].items() if c in CAPS and str(m).strip()}
+    if kind == "vidu":
+        if conf.get("region") not in cat["fields"][0]["options"]:
+            raise ProviderError("请选择 Vidu API Key 对应的地域")
+        if conf.get("models", {}).get("video", cat["models"]["video"][0]) not in cat["models"]["video"]:
+            raise ProviderError("请选择 Vidu Q3 Pro 或 Vidu Q3 Turbo")
     if kind in ("ark","minimax"):
         try:
             conf["motion_origin"] = public_origin(conf.get("motion_origin"))

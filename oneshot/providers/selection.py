@@ -2,6 +2,7 @@
 
 from engine import h3_int8, image_models, sulphur
 from oneshot.providers import catalog as providers
+from oneshot.providers.definitions import VIDU_MODELS
 from oneshot.web import http as http_errors
 
 
@@ -11,6 +12,8 @@ def configured_models(provider, cap, routes):
     models.extend(route["model"] for route in routes if route["provider"]["id"] == provider["id"])
     if cap == "video" and kind == "ark":
         models.extend(provider.get("config", {}).get("video_endpoint_models", {}))
+    if cap == "video" and kind == "vidu":
+        models = [model for model in (*models, *VIDU_MODELS) if model in VIDU_MODELS]
     if cap == "video" and kind == "local_h3":
         models = [model for model in models if model != sulphur.MODEL]
         if h3_int8.installed():

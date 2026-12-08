@@ -10,6 +10,8 @@ from oneshot.generation import graphs
 from oneshot.generation import motion_reference
 from oneshot.generation import prompts
 from oneshot.generation import video_prompt_adapters
+from oneshot.providers import vidu
+from oneshot.providers.definitions import VIDU_MODELS
 from oneshot.web import http as http_errors
 
 
@@ -27,12 +29,20 @@ def plain_prompt(p: dict) -> str:
 
 def remote_video_prompt(raw, provider, model):
     images = raw.get("images") or []
+    is_vidu = provider["kind"] == "vidu"
+    if is_vidu:
+        if model not in VIDU_MODELS:
+            raise http_errors.bad("请选择 Vidu Q3 Pro 或 Vidu Q3 Turbo")
+        if not isinstance(images,list) or any(not isinstance(image,dict) for image in images):
+            raise http_errors.bad("请选择可读取的参考图")
     if limit := image_reference_limit(raw,provider,model):
         if len(images)>limit:
             raise http_errors.bad(f"此模型最多支持 {limit} 张参考图")
         if any(not 1 <= int(mark) <= len(images) for mark in re.findall(r"@(?:图|图片)(\d+)",plain_prompt(raw))):
             raise http_errors.bad("提示词引用的参考图不存在，请重新选择")
         prompt = video_reference_prompt(raw,provider,model,guide_frames=True)
+        if is_vidu:
+            check_vidu_prompt(prompt)
         return prompt, ["image_ref"]*len(images)
     frames = [i for i, image in enumerate(images) if image.get("role") != "subject"]
     subjects = [i for i, image in enumerate(images) if image.get("role") == "subject"]
@@ -56,7 +66,14 @@ def remote_video_prompt(raw, provider, model):
     prompt = prompts._IMAGE_MENTION.sub(replace,plain_prompt(raw))
     if is_cloud_h3(provider,model):
         prompt = video_prompt_adapters.h3_cloud_prompt(prompt)
+    if is_vidu:
+        check_vidu_prompt(prompt)
     return prompt,roles
+
+
+def check_vidu_prompt(prompt):
+    if len(prompt) > vidu.PROMPT_LIMIT:
+        raise http_errors.bad(f"Vidu 提示词须为 1 到 {vidu.PROMPT_LIMIT} 个字符")
 
 
 def wants_image_references(raw):
@@ -117,7 +134,7 @@ def resolve_object_edit(raw):
         raise http_errors.bad(str(error)) from None
 
 
-def numbered_reference_inputs(inputs, payload, *, h3_labels=False):
+def numbered_reference_inputs(inputs, payload, *, h3_labels=False, provider=None, model=None):
     image_count = len(payload.get("images") or [])
     pictures, media = inputs[:image_count],inputs[image_count:]
     guide = next((item for item in media if item.get("role")=="previs"),None)
@@ -126,8 +143,12 @@ def numbered_reference_inputs(inputs, payload, *, h3_labels=False):
     audio = [item for item in media if item.get("role")=="audio_ref"]
     for prefix,group in (("图片",pictures),("视频",videos),("音频",audio)):
         for index,item in enumerate(group,1):
-            item["prompt_reference"] = (video_prompt_adapters.h3_reference_label(prefix,index) if h3_labels
-                                        else f"@{prefix}{index}")
+            if h3_labels or provider and is_cloud_h3(provider,model):
+                item["prompt_reference"] = video_prompt_adapters.h3_reference_label(prefix,index)
+            elif provider and provider["kind"] == "vidu" and prefix == "图片":
+                item["prompt_reference"] = f"第 {index} 张参考图"
+            else:
+                item["prompt_reference"] = f"@{prefix}{index}"
     return pictures + videos + audio
 
 
@@ -145,6 +166,9 @@ def video_reference_prompt(raw, provider, model, *, guide_frames=False):
     prompt = reference_prompt(raw,guide_frames=guide_frames)
     if is_cloud_h3(provider,model):
         return video_prompt_adapters.h3_cloud_prompt(prompt,images=raw.get("images") or [],reference=True)
+    if provider["kind"] == "vidu":
+        return video_prompt_adapters.map_reference_tokens(
+            prompt, lambda kind, number: f"第 {number} 张参考图" if kind == "图片" else f"@{kind}{number}")
     return prompt
 
 

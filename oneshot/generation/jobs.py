@@ -21,6 +21,7 @@ from oneshot.generation.engine_control import cancel_engine_jobs
 from oneshot.generation.job_board_scope import missing_board_jobs
 from oneshot.memory import creative_memory
 from oneshot.providers import catalog as providers
+from oneshot.providers import remote
 from oneshot.storage import db
 from oneshot.web import history as media_history
 from oneshot.web import media as media_routes
@@ -360,7 +361,7 @@ def restore_logged_job(app, row):
         job["meta"].update(video_job_details(request))
         if isinstance(request.get("prompt"),str):
             job["meta"]["prompt"] = request["prompt"]
-        if row.get("provider_kind") in ("ark","kling","minimax") and row.get("model"):
+        if row.get("provider_kind") in remote.VIDEO_RESULTS and row.get("model"):
             job["meta"]["model"] = row["model"]
     history = request.get("history")
     if isinstance(history,dict):

@@ -12,6 +12,7 @@ from aiohttp import web
 from aiohttp.web_log import AccessLogger
 
 from oneshot.editing import render
+from oneshot.providers.definitions import VIDU_IMAGE_LIMIT, VIDU_MODELS
 
 LEASE_PREFIX = "/api/motion-guide/"
 LEASE_PATH = re.compile(LEASE_PREFIX + r"[a-f0-9]{64}")
@@ -52,6 +53,8 @@ def image_reference_limit(provider, model):
         return image_limit(video_model_for_limits(provider,model))
     if provider["kind"] == "minimax" and model in H3_CLOUD_MODELS:
         return image_limit(model)
+    if provider["kind"] == "vidu" and model in VIDU_MODELS:
+        return VIDU_IMAGE_LIMIT
     return None
 
 
