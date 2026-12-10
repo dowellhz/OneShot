@@ -119,6 +119,16 @@ def _candidate_digest(candidates):
     return [{k: item[k] for k in fields if item.get(k)} for item in candidates[:10]]
 
 
+def _director_asset_candidates(memory_store, user, bid, query_text):
+    if not memory_store or not query_text:
+        return []
+    selected = {item["id"]: item for item in memory_store.storyboard_assets(user, bid, query_text) if item.get("id")}
+    available = [a for a in memory_store.list(user, bid) if not a.get("story_draft") and a.get("id") not in selected]
+    for asset in memory_store.keyword_matches(available, query_text)[:10]:
+        selected[asset["id"]] = memory_store.summary(asset, query_text)
+    return list(selected.values())[:16]
+
+
 async def _handle_intake(app, user, bid, body):
     story = _clean_str(body.get("story"), 24000)
     media_summary = [_clean_str(item, 400) for item in (body.get("media_summary") or [])[:16] if _clean_str(item, 400)]
@@ -140,7 +150,7 @@ async def _handle_intake(app, user, bid, body):
 
     memory_store = app.get("creative_memory")
     query_text = "\n".join(filter(None, [story, *media_summary, *(a["answer"] for a in answers), extra_note]))
-    candidates = memory_store.storyboard_assets(user, bid, query_text) if memory_store else []
+    candidates = _director_asset_candidates(memory_store, user, bid, query_text)
     profile_ctx = creative_profile.model_context(user["id"], bid)
 
     payload = {
@@ -228,8 +238,13 @@ async def _handle_storyboard_edit(app, user, bid, body, *, is_repair: bool):
         if not isinstance(item, dict):
             continue
         motion = {}
-        if _clean_str(item.get("middle_frame"), 600):
-            motion["middle"] = _clean_str(item.get("middle_frame"), 600)
+        mid = _clean_str(item.get("middle_frame"), 600)
+        if mid:
+            dur = item.get("duration") if type(item.get("duration")) in (int, float) and item.get("duration") >= 2 else 5
+            prev_mid_time = raw_shots[len(converted)].get("motion_frames", {}).get("middle_time") if len(converted) < len(raw_shots) and isinstance(raw_shots[len(converted)], dict) and isinstance(raw_shots[len(converted)].get("motion_frames"), dict) else None
+            mid_time = prev_mid_time if type(prev_mid_time) in (int, float) and 0.1 <= prev_mid_time <= dur - 0.1 else round(dur / 2, 2)
+            motion["middle"] = mid
+            motion["middle_time"] = mid_time
         if _clean_str(item.get("end_frame"), 600):
             motion["end"] = _clean_str(item.get("end_frame"), 600)
         converted.append({**item, "motion_frames": motion})
@@ -245,7 +260,7 @@ async def _handle_storyboard_edit(app, user, bid, body, *, is_repair: bool):
         if idx < len(raw_shots) and isinstance(raw_shots[idx], dict) and isinstance(raw_shots[idx].get("id"), str):
             shot["id"] = raw_shots[idx]["id"]
     memory_store = app.get("creative_memory")
-    candidates = memory_store.storyboard_assets(user, bid, story or title) if memory_store and (story or title) else []
+    candidates = _director_asset_candidates(memory_store, user, bid, story or title)
     if candidates:
         tools.bind_storyboard_assets(shots, candidates)
     chars = [

@@ -11,7 +11,7 @@ class WizardDirectorTests(ChatFixture):
         creative_profile.put(7, "", "所有主角保持冷色调电影质感", 0)
         saved_asset = self.app["creative_memory"].put(
             {"id": 7, "role": "member"},
-            {"kind": "character", "name": "林夏", "desc": "穿藏青色风衣的短发女生", "ref": self.source["ref"], "w": 64, "h": 64},
+            {"kind": "character", "name": "林夏", "desc": "穿藏青色风衣的短发女生", "ref": self.source["ref"], "source_board": "test", "w": 64, "h": 64},
         )
         prompts_seen = []
 
@@ -26,6 +26,7 @@ class WizardDirectorTests(ChatFixture):
             })
 
         self.app["llm"].available = lambda: True
+        self.app["llm"].via = "test"
         self.app["llm"].chat = fake_chat
 
         denied = await self.client.post("/api/wizard/director", json={
@@ -54,6 +55,7 @@ class WizardDirectorTests(ChatFixture):
     async def test_storyboard_keyframe_and_shot_repairs_preserve_ids_and_tokens(self):
         server.board_path("test").write_text(json.dumps(self.board))
         self.app["llm"].available = lambda: True
+        self.app["llm"].via = "test"
 
         async def fake_chat(system, content, **kwargs):
             payload = json.loads(content[0]["text"])
