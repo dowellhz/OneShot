@@ -136,7 +136,7 @@ function wizardFilm(script) {
 }
 // ---- actions
 function wireStep(body) {
-  wireWizardMedia(body); wireWizardScreenplay(body); wireWizardPrevis(body); wireWizardVideoPlayer(body); wireWizardMotionControls(body,W.step===4?wizScript():null);
+  wireWizardMedia(body); wireWizardScreenplay(body); wireWizardDirector(body); wireWizardPrevis(body); wireWizardVideoPlayer(body); wireWizardMotionControls(body,W.step===4?wizScript():null);
   $$("[data-goto]", body).forEach(b => b.onclick = () => goStep(+b.dataset.goto));
   $$("[data-go]", body).forEach(b => b.onclick = () => wizGo(b.dataset.go, b));
   $$("[data-set]", body).forEach(b => b.onclick = () => { const k = b.dataset.set; W[k] = ["quality_precheck","shot_review"].includes(k) ? b.dataset.val==="true" : ["dur", "takes"].includes(k) ? +b.dataset.val : b.dataset.val; wizSave(); renderWiz(); });

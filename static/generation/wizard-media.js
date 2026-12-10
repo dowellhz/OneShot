@@ -106,6 +106,9 @@ function wireWizardMedia(body) {
   $$("[data-screenplay-start]",body).forEach(button=>{
     button.disabled=wizardMediaRuns.has(W) || activeScreenplays.has(W) || !!(W.production && W.production.status!=="done");
   });
+  const directorStart=$("[data-director-start]",body);
+  if (directorStart) directorStart.disabled=wizardMediaRuns.has(W) || activeScreenplays.has(W) ||
+    wizardDirectorBusy() || !!(W.production && W.production.status!=="done");
   $("[data-wz-upload]",section).onclick=()=>$("[data-wz-files]",section).click();
   $("[data-wz-files]",section).onchange=event=>{ const files=[...event.target.files]; event.target.value=""; void uploadWizardMedia(files); };
   $$("[data-wz-media]",section).forEach(card=>{

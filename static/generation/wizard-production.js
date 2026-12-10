@@ -17,8 +17,9 @@ async function flushWizardProgress(bid, current) {
 async function prepareWizardScreenplaySource() {
   const board = B, wizard = W;
   const t = OneShotI18n.t;
-  const idea = (wizard.idea || "").trim() ||
-    (wizard.media?.length ? t("使用上传的素材制作一个连贯的短片，尊重已指定的素材用途。") : "");
+  const rawIdea = (wizard.idea || "").trim();
+  const idea = (wizardDirectorActive(wizard) && wizard.director?.brief ? wizard.director.brief.trim() : "") ||
+    rawIdea || (wizard.media?.length ? t("使用上传的素材制作一个连贯的短片，尊重已指定的素材用途。") : "");
   if (!idea) { toast("先写一句你的想法"); return null; }
   let previs;
   try { previs = wizardPrevisPlan(wizard); }
@@ -110,6 +111,7 @@ function renderWizardProduction(body) {
         <p class="tip" role="status">${esc(message)}</p>
       </header>
       ${progress}
+      ${run.director ? wizardDirectorBanner("production") : ""}
       <footer>
         <p class="est">${esc(t(recovery))}</p>
         <div class="row">
@@ -141,6 +143,7 @@ async function startWizardProduction() {
   if (!(W.idea || "").trim() && !W.media?.length) return toast("先写一句你的想法");
   try { wizardPrevisPlan(W); }
   catch(error) { return toast(error.message); }
+  if (W.director) { W.director.enabled = false; W.director.status = "cancelled"; }
   W.production = {stage:1,status:"running",checkShots:W.shot_review!==false,previousScriptShot:wizScript()?.data.shots?.[0]?.id || null};
   await resumeWizardProduction();
 }
@@ -303,15 +306,19 @@ async function resumeWizardProduction() {
         if (!storyboardFrameReady(frame)) throw new Error(canvasGenerationError(frame) || t("未生成「{name}」。",{name:frame.name}));
       }
       if (maxStep() < 4) throw new Error(t("请先补齐分镜关键帧"));
-      const framesToReview = wizardFrameReviewInputs();
-      const frameSignature = JSON.stringify(framesToReview);
-      if (framesToReview.length && frameSignature !== run.acceptedFrameReview) {
-        const warnings = await reviewWizardFrameImages();
-        if (!unchanged()) return;
-        if (warnings.some(warning=>!warning.advisory)) {
-          run.frameReview = frameSignature;
-          wizardProductionStatus(run,"paused",t("关键帧有需要核对的地方。请检查角色和道具动作后继续。"));
-          return;
+      if (run.director && wizardDirectorActive(wizard)) {
+        if (!await directorRepairWizardKeyframes(run,script,{active:unchanged,persist,submit})) return;
+      } else {
+        const framesToReview = wizardFrameReviewInputs();
+        const frameSignature = JSON.stringify(framesToReview);
+        if (framesToReview.length && frameSignature !== run.acceptedFrameReview) {
+          const warnings = await reviewWizardFrameImages();
+          if (!unchanged()) return;
+          if (warnings.some(warning=>!warning.advisory)) {
+            run.frameReview = frameSignature;
+            wizardProductionStatus(run,"paused",t("关键帧有需要核对的地方。请检查角色和道具动作后继续。"));
+            return;
+          }
         }
       }
       if (!await advance(4)) return;
@@ -319,7 +326,12 @@ async function resumeWizardProduction() {
     if (run.stage === 4) {
       if (!await runWizardVideoBatch(run,script,{active:unchanged,persist,wait})) return;
       if (wizardMissingVideos(script).length) throw new Error(t("仍有镜头缺少视频。"));
-      if (run.checkShots && !await reviewWizardProductionShots(run,{active:unchanged,persist})) return;
+      if (run.checkShots) {
+        const passed = run.director && wizardDirectorActive(wizard)
+          ? await directorReviewAndRepairShots(run,script,{active:unchanged,persist,submit})
+          : await reviewWizardProductionShots(run,{active:unchanged,persist});
+        if (!passed) return;
+      }
       if (!await advance(5)) return;
     }
     let film = wizardFilm(script);
@@ -328,6 +340,11 @@ async function resumeWizardProduction() {
       if (!openStoryFilm(script,0,script.data.shots.length-1,"cut")) throw new Error(t("无法打开成片剪辑。"));
       const editor = FILM;
       if (film) editor.n = film;
+      if (run.director && wizardDirectorActive(wizard)) {
+        wizardProductionStatus(run,"running",t("正在检查原声并统筹角色配音与字幕…"));
+        await directorSmartAudioPass(editor,script,{active:current});
+        if (!current()) return;
+      }
       await exportFilm();
       if (!current()) return;
       film = wizardFilm(script);
@@ -338,6 +355,10 @@ async function resumeWizardProduction() {
     }
     if (!await wait(film)) return;
     if (!curV(film)) throw new Error(canvasGenerationError(film) || t("成片尚未生成。"));
+    if (run.director && wizardDirectorActive(wizard)) {
+      wizard.director.status = "done";
+      wizardDirectorLog(t("成片合成完毕，全部导演流程已完成"),wizard);
+    }
     wizardProductionStatus(run,"done");
     await persist();
   } catch (error) {

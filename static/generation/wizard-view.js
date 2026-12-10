@@ -33,6 +33,7 @@ function stepIdea() {
   return OneShotI18n.html`<div class="wz1">
     <h2>你想拍一个什么样的视频？</h2>
     <textarea id="wzIdea" rows="5" placeholder="用一两句话说说你的想法，例如：一只橘猫在雨夜给流浪狗送伞">${esc(W.idea)}</textarea>
+    ${wizardDirectorIntakeMarkup()}
     ${wizardMediaUI()}
     ${wizardPrevisUI()}
     <div class="tpl"><span class="lab">没有灵感？试试这些：</span>${TEMPLATES.map((t, i) => `<button class="chip" data-tpl="${i}">${OneShotI18n.t(t.t)}</button>`).join("")}</div>
@@ -47,7 +48,7 @@ function stepIdea() {
       ${precheck ? OneShotI18n.html`<div class="est">每镜最多试生成五次，再用 BF16 生成一份定稿。</div>` : OneShotI18n.html`<div><span class="lab">每个镜头</span>${chip("takes",1,"出 1 个版本")}${chip("takes",2,"抽 2 个挑")}${chip("takes",3,"抽 3 个挑")}</div>`}
     </div>
     <div class="est">根据动作和台词决定镜头数。较长的段落会拆成多个镜头。</div>
-    <div class="nav"><button class="ghost" data-screenplay-start>先写剧本</button><button class="ghost" data-screenplay-start="complete">已有完整剧本</button><button class="ghost" data-go="script">先看分镜</button><button class="go" data-go="produce">直接生成初稿</button></div></div>`;
+    <div class="nav"><button class="ghost" data-screenplay-start>先写剧本</button><button class="ghost" data-screenplay-start="complete">已有完整剧本</button><button class="ghost" data-go="script">先看分镜</button><button class="ghost" data-go="produce">直接生成初稿</button><button class="go" data-director-start>Agent 导演成片</button></div></div>`;
 }
 // ② 剧本
 function stepScript() {
@@ -58,6 +59,7 @@ function stepScript() {
   const total = d.shots.reduce((a, x) => a + (x.duration || 0), 0);
   const review = wizardStoryboardWarnings(s);
   return OneShotI18n.html`<div class="wz2">
+    ${wizardDirectorBanner("script")}
     <div class="row"><input id="wzTitle" class="title" value="${esc(d.title)}" placeholder="片名"><span class="dim">${OneShotI18n.t("{count} 个镜头 · 约 {seconds} 秒",{count:d.shots.length,seconds:total})}</span>
       <span class="grow"></span><button class="ghost" data-go="script">不满意，重新写</button></div>
     ${wizardDurationNote(s)}${screenplayApprovedMarkup(d.approved_screenplay)}${screenplayAuditMarkup(d.screenplay_audit)}
@@ -218,7 +220,7 @@ function wireWizardActionReview(body) {
 function stepFilm() {
   const script = wizScript(), f = wizardFilm(script), v = f && curV(f);
   const missing = wizardMissingVideos(script);
-  return OneShotI18n.html`<div class="wz6">${f ? (f.job ? OneShotI18n.html`<div class="wait"><div class="spin"></div>正在合成成片… ${jobText(f)}</div>` : v ? OneShotI18n.html`<div class="wz-final-player">${wizardVideoPlayer(f,v,"final")}</div>
+  return OneShotI18n.html`<div class="wz6">${wizardDirectorBanner("film")}${f ? (f.job ? OneShotI18n.html`<div class="wait"><div class="spin"></div>正在合成成片… ${jobText(f)}</div>` : v ? OneShotI18n.html`<div class="wz-final-player">${wizardVideoPlayer(f,v,"final")}</div>
       <div class="row"><a class="go" href="${v.url}" download="${esc((wizScript()?.data.title || OneShotI18n.t("成片")).replace(/[\\/:*?"<>|]/g, ""))}.mp4">下载成片</a>${v.cover_url ? OneShotI18n.html`<a class="ghost" href="${v.cover_url}" download>下载封面</a>` : ""}
         <button class="ghost" data-go="edit">继续剪辑</button>${!missing.length ? OneShotI18n.html`<button class="ghost" data-go="current-cut">用当前镜头剪辑</button>` : ""}
         <button class="ghost" data-go="canvas">去画布精修</button></div>${wizardDurationNote(script)}` : OneShotI18n.html`<div class="wait">上次合成没有成功。<button class="go" data-go="edit">重新打开剪辑台</button></div>`)

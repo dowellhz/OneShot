@@ -202,19 +202,23 @@ async function prepareWizardAssets(script, {submit = generate, keepRunning = () 
     if (missing) throw new Error(OneShotI18n.t("素材「{name}」尚未生成",{name:missing.name}));
     await flushSave();
     for (const item of items) {
-      if (item.character && curV(item.n)?.source!=="upload" && !await checkWizardCharacter(item.n,active)) {
-        if (!active()) return false;
-        if (curV(item.n)?.source!=="asset") {
+      if (item.character && curV(item.n)?.source!=="upload") {
+        const maxAttempts=wizardDirectorActive()?WIZARD_DIRECTOR_MAX_REPAIRS:1;
+        let passed=await checkWizardCharacter(item.n,active);
+        for (let attempt=1; !passed && attempt<=maxAttempts; attempt++) {
+          if (!active()) return false;
+          if (curV(item.n)?.source==="asset") break;
           setWizardCharacterPrompt(item.n,script,item.character);
           item.n.data.count=1;
+          if (wizardDirectorActive()) wizardDirectorLog(OneShotI18n.t("角色「{name}」定妆照检测到多余主体，自主重绘（第 {attempt}/{max} 次）",{
+            name:item.name,attempt,max:maxAttempts}));
           await submit(item.n,{batchLayout:"tabs"});
           while(active()&&(item.n.job||prepping.has(item.n.id)))await sleep(750);
+          if(!active())return false;
+          passed=await checkWizardCharacter(item.n,active);
+          await flushSave();
         }
-        if(!active())return false;
-        if(!await checkWizardCharacter(item.n,active)) {
-          throw new Error(OneShotI18n.t("「{name}」的参考图必须只包含一个角色",{name:item.name}));
-        }
-        await flushSave();
+        if(!passed) throw new Error(OneShotI18n.t("「{name}」的参考图必须只包含一个角色",{name:item.name}));
       }
       if (!active() || !await saveWizardAsset(item,bid,library,active)) return false;
       const edge=B.edges.find(e=>e.from===item.n.id&&e.to===script.id);

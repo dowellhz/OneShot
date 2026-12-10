@@ -25,6 +25,7 @@ from oneshot.generation import remote_jobs
 from oneshot.generation import requests as generation_requests
 from oneshot.generation import submissions as generation_submissions
 from oneshot.generation import wizard_batches
+from oneshot.generation import wizard_director
 from oneshot.generation import wizard_frame_review, wizard_shot_review
 from oneshot.generation import wizard_script
 from oneshot.memory import legacy_routes
@@ -121,6 +122,7 @@ routes = [
     web.route("POST", "/api/wizard/frame-review", wizard_frame_review.review),
     web.route("POST", "/api/wizard/shot-review", wizard_shot_review.review),
     web.route("POST", "/api/wizard/screenplay", wizard_script.draft),
+    web.route("POST", "/api/wizard/director", wizard_director.decide),
     web.route("GET", "/api/wizard/video-batches/{batch_id}", wizard_batches.status),
     web.route("PUT", "/api/wizard/video-batches/{batch_id}", wizard_batches.set_paused),
     web.route("POST", "/api/image-edit/transform", image_routes.image_transform),

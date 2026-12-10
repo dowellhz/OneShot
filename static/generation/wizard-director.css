@@ -1,0 +1,70 @@
+#wiz .wz-director-card,
+#wiz .wz-director-banner {
+  background: linear-gradient(180deg, #191a22, #141418);
+  border: 1px solid #353849;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#wiz .wz-director-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#wiz .wz-director-badge {
+  background: #eef0ff;
+  color: #11131a;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+#wiz .wz-director-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--fs-caption);
+  color: var(--dim);
+}
+#wiz .wz-director-tags span {
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #18181c;
+}
+#wiz .wz-director-q {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+#wiz .wz-director-q strong {
+  font-size: var(--fs-body);
+}
+#wiz .wz-director-revise {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#wiz .wz-director-revise input {
+  flex: 1;
+  min-width: 220px;
+}
+#wiz .wz-director-log summary {
+  cursor: pointer;
+  font-size: var(--fs-small);
+  color: var(--dim);
+}
+#wiz .wz-director-log ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-small);
+  color: #d6d6de;
+}
