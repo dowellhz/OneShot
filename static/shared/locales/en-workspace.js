@@ -346,5 +346,11 @@ Object.assign(window.OneShotEnglish ||= Object.create(null), {
   "开启水印": "On",
   "自动：鼠标滚轮缩放，触控板滑动平移": "Auto: scroll the mouse wheel to zoom or swipe the trackpad to pan.",
   "鼠标滚轮 = 缩放（⇧+滚轮横向平移）": "Scroll to zoom. Hold Shift to pan horizontally.",
-  "鼠标滚轮 = 平移（⌘+滚轮缩放）": "Scroll to pan. Hold Cmd or Ctrl to zoom."
+  "鼠标滚轮 = 平移（⌘+滚轮缩放）": "Scroll to pan. Hold Cmd or Ctrl to zoom.",
+  "已复制 1 个节点": "Copied 1 node",
+  "已复制 {count} 个节点": "Copied {count} nodes",
+  "已粘贴为文本节点": "Pasted as a text node",
+  "已粘贴到文本节点": "Pasted into the text node",
+  "正文超过单个画布文档的 20,000 字符上限": "Text exceeds the 20,000-character limit for a single canvas document.",
+  "当前为 HTTP 连接，请按 ⌘V 粘贴剪贴板内容": "Over HTTP, press ⌘V to paste from the clipboard."
 });

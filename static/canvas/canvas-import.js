@@ -92,15 +92,79 @@ vp.addEventListener("drop", e => {
   if (a) { placeAsset(JSON.parse(a), at); return; }
   void importCanvasFiles(Array.from(e.dataTransfer.files),at);
 });
-addEventListener("paste", e => {
-  if (e.defaultPrevented || !canvasCanEdit() || e.target.closest?.("input, textarea, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return;
-  const files=Array.from(e.clipboardData?.files||[]);
-  if(!files.some(canvasUploadKind))return;
-  e.preventDefault();
-  const kind=files.length===1&&canvasUploadKind(files[0]);
-  const selected=sel.size===1?node([...sel][0]):null;
-  if(selected?.type===kind && !curV(selected) && canvasCanUploadInto(selected)){
-    void uploadInto(selected,files[0]);return;
+async function importTextFileIntoNode(target, file) {
+  const board = B, epoch = boardOpenEpoch;
+  try {
+    const {name, data} = await readCanvasFile(file, "text");
+    if (B !== board || boardOpenEpoch !== epoch || node(target.id) !== target || !canvasCanEdit() || nodeLocked(target)) return;
+    checkpoint();
+    if (name && target.name.startsWith(TYPE_CN.text + " ")) target.name = name;
+    Object.assign(target.data, {text: data.text, ...(data.text_format ? {text_format: data.text_format} : {})});
+    render(target); updateSel(); save();
+    toast("已粘贴到文本节点", 2000);
+  } catch (error) {
+    toast(`${file.name}：${error.message}`, 4500);
   }
-  void importCanvasFiles(files,toW(innerWidth/2-150,innerHeight/2-180));
+}
+
+function pasteCanvasText(text, selected) {
+  if (text.length > 20_000) {
+    toast("正文超过单个画布文档的 20,000 字符上限", 4500);
+    return;
+  }
+  if (selected?.type === "text" && !nodeLocked(selected) && !(selected.data.text || "").trim()) {
+    checkpoint();
+    selected.data.text = text;
+    render(selected); updateSel(); save();
+    toast("已粘贴到文本节点", 2000);
+    return;
+  }
+  checkpoint();
+  const at = toW(innerWidth / 2 - 150, innerHeight / 2 - 180);
+  const data = {text};
+  const dims = size({type: "text", data: {...defaults("text"), ...data}, versions: [], cur: -1});
+  const spot = freeSpot(at.x, at.y, "text", dims);
+  const created = addNode("text", spot.x, spot.y, data);
+  selectOnly(created.id);
+  toast("已粘贴为文本节点", 2000);
+}
+
+addEventListener("paste", e => {
+  if (e.defaultPrevented || !canvasCanEdit() ||
+      document.querySelector("dialog[open], #wiz.on, #film.on, #wzSample.on, #pv.on, #settings.on, #imageEditor.on, #assetLibrary:not([hidden]), #help.on") ||
+      e.target.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog], #agentChat")) return;
+  const clipboard = e.clipboardData;
+  if (hasCopiedCanvasNodes(clipboard)) {
+    e.preventDefault();
+    paste(clip);
+    return;
+  }
+  const rawFiles = clipboardFiles(clipboard);
+  const text = clipboard?.getData?.("text/plain") || "";
+  const files = isRichTextClipboardPaste(clipboard, rawFiles, text) ? [] : rawFiles;
+  const selected = sel.size === 1 ? node([...sel][0]) : null;
+  if (files.length) {
+    e.preventDefault();
+    const kind = files.length === 1 && canvasUploadKind(files[0]);
+    if (selected?.type === kind && !curV(selected) && canvasCanUploadInto(selected)) {
+      void uploadInto(selected, files[0]);
+      return;
+    }
+    if (kind === "text" && selected?.type === "text" && !nodeLocked(selected) && !(selected.data.text || "").trim()) {
+      void importTextFileIntoNode(selected, files[0]);
+      return;
+    }
+    void importCanvasFiles(files, toW(innerWidth / 2 - 150, innerHeight / 2 - 180));
+    return;
+  }
+  const normalized = text.replace(/\r\n?/g, "\n");
+  if (normalized.trim()) {
+    e.preventDefault();
+    pasteCanvasText(normalized, selected);
+    return;
+  }
+  if (clip?.length && !rawFiles.length) {
+    e.preventDefault();
+    paste(clip);
+  }
 });

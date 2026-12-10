@@ -65,3 +65,121 @@ function paste(items, dx = 40, dy = 40, fragment = null) {
   return made;
 }
 function duplicate(ids) { paste(ids.map(id => JSON.parse(JSON.stringify(node(id)))), 60, 60); }
+
+let clipToken = "";
+function clipboardFiles(clipboard) {
+  if (!clipboard) return [];
+  if (clipboard.files?.length) return Array.from(clipboard.files);
+  return Array.from(clipboard.items || [])
+    .filter(item => item.kind === "file")
+    .map(item => item.getAsFile())
+    .filter(Boolean);
+}
+
+function isRichTextClipboardPaste(clipboard, files, text) {
+  const trimmed = text.trim();
+  if (!trimmed || !files.length || !Array.from(clipboard?.types || []).includes("text/html")) return false;
+  const names = files.map(file => file.name).filter(Boolean).join("\n");
+  if (names && trimmed === names) return false;
+  return files.every(file => /^(?:image|paste|clipboard)?(?:\.(?:png|jpe?g|webp))?$/i.test(file.name || ""));
+}
+
+function copyCanvasNodes() {
+  if (!sel.size) return;
+  clip = [...sel].map(id => JSON.parse(JSON.stringify(node(id))));
+  clipToken = "oneshot-nodes:" + newCanvasNodeId();
+  if (navigator.clipboard?.write && window.ClipboardItem) {
+    const html = `<meta data-oneshot-clip="${clipToken}">`;
+    navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], {type: "text/html"}),
+      "text/plain": new Blob([""], {type: "text/plain"}),
+    })]).catch(() => {});
+  }
+  toast(OneShotI18n.t(clip.length === 1 ? "已复制 1 个节点" : "已复制 {count} 个节点", {count: clip.length}), 1200);
+}
+
+function hasCopiedCanvasNodes(clipboard) {
+  return Boolean(clip?.length && clipToken && (clipboard?.getData?.("text/html") || "").includes(clipToken));
+}
+
+addEventListener("copy", event => {
+  if (event.defaultPrevented || !sel.size ||
+      document.querySelector("dialog[open], #wiz.on, #film.on, #wzSample.on, #pv.on, #settings.on, #imageEditor.on, #assetLibrary:not([hidden]), #help.on") ||
+      event.target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), #agentChat") ||
+      (window.getSelection?.()?.toString() || "") !== "") return;
+  if (!clip || !clipToken) {
+    clip = [...sel].map(id => JSON.parse(JSON.stringify(node(id))));
+    clipToken = "oneshot-nodes:" + newCanvasNodeId();
+  }
+  if (event.clipboardData) {
+    event.preventDefault();
+    event.clipboardData.setData("text/html", `<meta data-oneshot-clip="${clipToken}">`);
+    event.clipboardData.setData("text/plain", "");
+  }
+});
+
+function isAppleClipboardPlatform() {
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+}
+
+async function triggerSystemClipboardPaste(target) {
+  const fieldSelector = "textarea, input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color])";
+  const field = [target, document.activeElement]
+    .map(element => element?.closest?.(fieldSelector))
+    .find(element => element && !element.disabled && !element.readOnly) || null;
+  if (!navigator.clipboard) {
+    if (!field && canvasCanEdit() && clip?.length &&
+        !document.querySelector("dialog[open], #wiz.on, #film.on, #wzSample.on, #pv.on, #settings.on, #imageEditor.on, #assetLibrary:not([hidden]), #help.on")) {
+      paste(clip);
+      return;
+    }
+    toast(OneShotI18n.t("当前为 HTTP 连接，请按 ⌘V 粘贴剪贴板内容"), 3500);
+    return;
+  }
+  const files = [];
+  let text = "", html = "";
+  if (navigator.clipboard.read) {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        if (!text && item.types.includes("text/plain")) text = await (await item.getType("text/plain")).text();
+        if (!html && item.types.includes("text/html")) html = await (await item.getType("text/html")).text();
+        for (const type of item.types) {
+          const ext = CANVAS_CLIPBOARD_EXT[type];
+          if (ext) files.push(new File([await item.getType(type)], `paste.${ext}`, {type}));
+        }
+      }
+    } catch {
+      /* Fall back to readText when binary clipboard read is unsupported or declined. */
+    }
+  }
+  if (!text && !files.length && !html && navigator.clipboard.readText) {
+    try { text = await navigator.clipboard.readText(); } catch { return; }
+  }
+  const types = [...(text ? ["text/plain"] : []), ...(html ? ["text/html"] : []), ...(files.length ? ["Files"] : [])];
+  const pasteEvent = new Event("paste", {bubbles: true, cancelable: true});
+  Object.defineProperty(pasteEvent, "clipboardData", {
+    value: {
+      files,
+      items: files.map(file => ({kind: "file", type: file.type, getAsFile: () => file})),
+      types,
+      getData: mime => (mime === "text/plain" ? text : mime === "text/html" ? html : ""),
+    },
+  });
+  const host = field || (target?.isConnected ? target : null) || document.activeElement || document.body;
+  host.dispatchEvent(pasteEvent);
+  if (!pasteEvent.defaultPrevented && field && text) {
+    const start = Number.isInteger(field.selectionStart) ? field.selectionStart : field.value.length;
+    const end = Number.isInteger(field.selectionEnd) ? field.selectionEnd : field.value.length;
+    field.setRangeText(text, start, end, "end");
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+}
+
+addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.isComposing || !isAppleClipboardPlatform()) return;
+  if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "v") return;
+  const inEditable = Boolean(event.target?.closest?.("input, textarea, [contenteditable]:not([contenteditable=false])"));
+  if (!inEditable && !canvasCanEdit()) return;
+  event.preventDefault();
+  void triggerSystemClipboardPaste(event.target);
+}, true);

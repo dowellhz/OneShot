@@ -7,6 +7,7 @@ const filmDubbing = require('./workspace/film-dubbing.cjs');
 const storyDubbing = require('./workspace/story-dubbing.cjs');
 const filmMusic = require('./workspace/film-music.cjs');
 const wizardMedia = require('./workspace/wizard-media.cjs');
+const wizardClipboard = require('./workspace/wizard-clipboard.cjs');
 const screenplayWorkbench = require('./workspace/screenplay-workbench.cjs');
 const wizardProduction = require('./workspace/wizard-production.cjs');
 const wizardPrevis = require('./workspace/wizard-previs.cjs');
@@ -65,6 +66,7 @@ const scenarios = [
  require('./workspace/video-quality.cjs'),
  require('./workspace/wizard-assets.cjs'),
  wizardMedia,
+ wizardClipboard,
  wizardPrevis,
  wizardProduction,
  screenplayWorkbench,
@@ -88,6 +90,7 @@ async function run() {
   await storyDubbing(workspace);
   await filmMusic(workspace);
   await wizardMedia(workspace);
+  await wizardClipboard(workspace);
   await wizardPrevis(workspace);
   await wizardProduction(workspace);
   await screenplayWorkbench(workspace);

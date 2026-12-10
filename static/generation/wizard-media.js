@@ -47,6 +47,7 @@ function wizardMediaUI() {
       ${editable ? OneShotI18n.html`<button class="ghost sm" type="button" data-wz-upload ${busy?"disabled":""}>上传图片或视频</button>`:""}
     </header>
     <input type="file" data-wz-files hidden multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.m4v,.mkv">
+    ${editable && !(W.media?.length) ? OneShotI18n.html`<div class="est">支持按 Ctrl+V / ⌘V 粘贴剪贴板中的文字、文档、图片或视频。</div>` : ""}
     <div class="est" data-wz-media-status role="status">${esc(OneShotI18n.t(status))}</div>
     ${mixed?OneShotI18n.html`<div class="est">同时使用动作参考时，视频模型会把起始帧作为构图参考。要锁定首帧，请移除动作参考。</div>`:""}
     <div class="wz-media-list">${(W.media || []).map((item,index) => wizardMediaCard(item,index,editable&&!busy)).join("")}</div>
@@ -157,6 +158,17 @@ async function runWizardMedia(work) {
   finally { wizardMediaRuns.delete(state); wizardMediaUploadPhase.delete(state); if(active()) refreshWizardMedia(); }
 }
 
+function wizardMediaFileKind(file) {
+  if (!file) return "";
+  if (/\.(png|jpe?g|webp)$/i.test(file.name)) return "image";
+  if (/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) return "video";
+  if (!/\.[^.]+$/.test(file.name)) {
+    if (["image/png","image/jpeg","image/webp"].includes(file.type)) return "image";
+    if (["video/mp4","video/quicktime","video/webm"].includes(file.type)) return "video";
+  }
+  return "";
+}
+
 async function uploadWizardMedia(files) {
   if (!files.length) return;
   await runWizardMedia(async active=>{
@@ -165,18 +177,17 @@ async function uploadWizardMedia(files) {
     refreshWizardMedia();
     for (const file of files) {
       if (!active()) return;
-      if (file.size>64*1024*1024 || !/\.(png|jpe?g|webp|mp4|mov|webm|m4v|mkv)$/i.test(file.name)) {
+      const kind=wizardMediaFileKind(file);
+      if (file.size>64*1024*1024 || !kind) {
         toast(OneShotI18n.t("请选择 64 MB 以内的图片或视频"),4000); continue;
       }
-      const kind=canvasUploadKind(file);
-      if (!["image","video"].includes(kind)) continue;
       let result;
       try { result=await readCanvasFile(file,kind); }
       catch (error) { if(active())toast(error.message,4000); continue; }
       if (!active()) return;
       const {name,data,version}=result, origin=freeSpot(0,(W.media?.length||0)*260,kind);
       checkpoint();
-      const source=addNode(kind,origin.x,origin.y,data,{name,versions:[version],cur:0});
+      const source=addNode(kind,origin.x,origin.y,data,{...(name?{name}:{}),versions:[version],cur:0});
       const use=kind==="image"?"asset":"clip";
       const item={node:source.id,ref:version.ref,kind,use,name:source.name,category:"character",
         ...(kind==="video"?{start:0,end:version.seconds||0,at:0}:{})};

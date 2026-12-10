@@ -427,4 +427,13 @@ Object.assign(window.OneShotEnglish ||= Object.create(null), {
   "正在编码输入…": "Encoding inputs…",
   "正在解码输出…": "Decoding output…",
   "正在处理输出…": "Processing output…",
+  "支持按 Ctrl+V / ⌘V 粘贴剪贴板中的文字、文档、图片或视频。": "Press Ctrl+V or ⌘V to paste text, documents, images, or videos from the clipboard.",
+  "已粘贴文档「{name}」（超长部分已截取）": "Pasted document “{name}” (long content truncated).",
+  "已粘贴文档「{name}」": "Pasted document “{name}”.",
+  "制作素材步骤仅支持粘贴图片": "Only images can be pasted in the Assets step.",
+  "请等当前素材处理完成后再粘贴": "Wait for the current media upload to finish before pasting.",
+  "请先点击或指向要替换的角色或素材卡片，再粘贴图片": "Click or point to the character or asset card you want to update before pasting an image.",
+  "请切回「想法」或「制作素材」步骤粘贴素材文件": "Switch to the Idea or Assets step to paste media files.",
+  "请等当前文档导入完成后再粘贴": "Wait for the current document import to finish before pasting.",
+  "可粘贴文字、文档，或 64 MB 以内的图片和视频": "Paste text, documents, or images and videos up to 64 MB.",
 });

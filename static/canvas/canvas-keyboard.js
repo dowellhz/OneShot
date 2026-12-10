@@ -84,8 +84,7 @@ addEventListener("keydown", e => {
   if (e.key === "Delete" || e.key === "Backspace") { if (selEdge) cutEdge(selEdge); else removeNodes([...sel]); e.preventDefault(); }
   else if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
-  else if (mod && e.key.toLowerCase() === "c" && sel.size) { clip = [...sel].map(id => JSON.parse(JSON.stringify(node(id)))); toast(`已复制 ${clip.length} 个节点`, 1200); }
-  else if (mod && e.key.toLowerCase() === "v" && clip) { e.preventDefault(); paste(clip); }
+  else if (mod && e.key.toLowerCase() === "c" && sel.size) { copyCanvasNodes(); }
   else if (mod && e.key.toLowerCase() === "d" && sel.size) { e.preventDefault(); duplicate([...sel]); }
   else if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); sel = new Set(B.nodes.filter(n=>!ctFolded(n.id)).map(n => n.id)); updateSel(); }
   else if (e.key === "Escape") { clearCanvasSelection(); closeMenus(); $("#drawer").classList.remove("on"); $("#help").classList.remove("on"); }
